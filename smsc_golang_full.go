@@ -1,3 +1,5 @@
+//go:build ignore
+
 // ============================================================================
 // High-Performance SMSC Platform in GoLang
 // Based on PAiCore SMSC Architecture - Enhanced for 60,000 TPS
