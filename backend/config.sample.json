@@ -1,0 +1,15 @@
+{
+  "http": {"listen_addr": ":9500", "window_size": 50, "enquire_link": "3s"},
+  "https": {"listen_addr": ":9501", "window_size": 50, "enquire_link": "3s", "tls": true},
+  "smpp": {"listen_addr": ":2776", "window_size": 120, "enquire_link": "30s"},
+  "sigtran": {"listen_addr": ":2905"},
+  "ussd": {"listen_addr": ":9090"},
+  "database": {"dsn": "postgres://smsc:smsc@localhost:5432/smsc", "max_idle": 16, "max_open": 128, "conn_max_idle": "5m", "conn_max_lifetime": "30m"},
+  "redis": {"hosts": ["127.0.0.1:6379"], "cluster_mode": false, "dial_timeout": "500ms", "read_timeout": "200ms", "write_timeout": "200ms", "max_connections": 2000},
+  "multi_tenant": {"enabled": true, "max_tenants": 500, "default_tps_limit": 100000, "default_queue_depth": 2000, "api_key_ttl": "168h"},
+  "firewall": {"enabled": true, "content_filter": true, "rate_limit": true, "geo_ip": true, "anomaly_detect": true, "cache_ttl": "30s"},
+  "pipeline": {"target_tps": 100000, "workers": 512, "queue_capacity": 131072, "max_in_flight": 262144, "batch_size": 256, "flush_interval": "10ms"},
+  "observability": {"prometheus_addr": ":9100", "jaeger_addr": "http://localhost:14268/api/traces", "log_level": "info"},
+  "sce": {"enabled": true, "template_path": "./templates", "sandbox_ttl": "1h"},
+  "sdp": {"enabled": true, "workflow_queue": 4096, "callback_url": "https://partner.example.com/workflow", "timeout": "2s"}
+}
