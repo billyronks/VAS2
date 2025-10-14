@@ -1,0 +1,708 @@
+# ============================================================================
+# Docker Compose Configuration for High-Performance SMSC Platform
+# ============================================================================
+
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: smsc-postgres
+    environment:
+      POSTGRES_DB: smsc_management
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: secure_password_here
+      POSTGRES_MULTIPLE_DATABASES: smsc_management,db_insert_data
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - smsc_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis Cluster Node 1
+  redis-node-1:
+    image: redis:7-alpine
+    container_name: smsc-redis-1
+    command: redis-server --port 7000 --cluster-enabled yes --cluster-config-file nodes.conf --cluster-node-timeout 5000 --appendonly yes --protected-mode no
+    ports:
+      - "7000:7000"
+    volumes:
+      - redis_data_1:/data
+    networks:
+      - smsc_network
+
+  # Redis Cluster Node 2
+  redis-node-2:
+    image: redis:7-alpine
+    container_name: smsc-redis-2
+    command: redis-server --port 7001 --cluster-enabled yes --cluster-config-file nodes.conf --cluster-node-timeout 5000 --appendonly yes --protected-mode no
+    ports:
+      - "7001:7001"
+    volumes:
+      - redis_data_2:/data
+    networks:
+      - smsc_network
+
+  # Redis Cluster Node 3
+  redis-node-3:
+    image: redis:7-alpine
+    container_name: smsc-redis-3
+    command: redis-server --port 7002 --cluster-enabled yes --cluster-config-file nodes.conf --cluster-node-timeout 5000 --appendonly yes --protected-mode no
+    ports:
+      - "7002:7002"
+    volumes:
+      - redis_data_3:/data
+    networks:
+      - smsc_network
+
+  # Redis Cluster Node 4
+  redis-node-4:
+    image: redis:7-alpine
+    container_name: smsc-redis-4
+    command: redis-server --port 7003 --cluster-enabled yes --cluster-config-file nodes.conf --cluster-node-timeout 5000 --appendonly yes --protected-mode no
+    ports:
+      - "7003:7003"
+    volumes:
+      - redis_data_4:/data
+    networks:
+      - smsc_network
+
+  # Redis Cluster Node 5
+  redis-node-5:
+    image: redis:7-alpine
+    container_name: smsc-redis-5
+    command: redis-server --port 7004 --cluster-enabled yes --cluster-config-file nodes.conf --cluster-node-timeout 5000 --appendonly yes --protected-mode no
+    ports:
+      - "7004:7004"
+    volumes:
+      - redis_data_5:/data
+    networks:
+      - smsc_network
+
+  # Redis Cluster Node 6
+  redis-node-6:
+    image: redis:7-alpine
+    container_name: smsc-redis-6
+    command: redis-server --port 7005 --cluster-enabled yes --cluster-config-file nodes.conf --cluster-node-timeout 5000 --appendonly yes --protected-mode no
+    ports:
+      - "7005:7005"
+    volumes:
+      - redis_data_6:/data
+    networks:
+      - smsc_network
+
+  # Redis Cluster Initialization
+  redis-cluster-init:
+    image: redis:7-alpine
+    container_name: smsc-redis-init
+    depends_on:
+      - redis-node-1
+      - redis-node-2
+      - redis-node-3
+      - redis-node-4
+      - redis-node-5
+      - redis-node-6
+    command: >
+      sh -c "sleep 10 && redis-cli --cluster create
+      redis-node-1:7000 redis-node-2:7001 redis-node-3:7002
+      redis-node-4:7003 redis-node-5:7004 redis-node-6:7005
+      --cluster-replicas 1 --cluster-yes"
+    networks:
+      - smsc_network
+
+  # SMSC Core Application
+  smsc-core:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: smsc-core
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis-cluster-init:
+        condition: service_completed_successfully
+    environment:
+      # Server Configuration
+      HTTP_SERVER_PORT: "9500"
+      SMPP_SERVER_PORT: "2776"
+      SIGTRAN_SERVER_PORT: "2905"
+      MANAGEMENT_PORT: "8080"
+      
+      # Database Configuration
+      DATABASE_URL: "postgres://postgres:secure_password_here@postgres:5432/smsc_management?sslmode=disable"
+      
+      # Redis Cluster
+      REDIS_CLUSTER_URLS: "redis-node-1:7000,redis-node-2:7001,redis-node-3:7002,redis-node-4:7003,redis-node-5:7004,redis-node-6:7005"
+      
+      # Performance Configuration
+      MAX_TPS: "60000"
+      WORKER_POOL_SIZE: "200"
+      MESSAGE_QUEUE_SIZE: "100000"
+      CONCURRENT_CONNECTIONS: "10000"
+      
+      # Feature Flags
+      ENABLE_SCE: "true"
+      ENABLE_SDP: "true"
+      ENABLE_LOAD_BALANCING: "true"
+      ENABLE_RATE_LIMITING: "true"
+      ENABLE_BILLING: "true"
+      ENABLE_PARTNER_MANAGEMENT: "true"
+      
+      # JWT Configuration
+      JWT_SECRET: "your-very-secure-jwt-secret-key-here-change-in-production"
+      JWT_EXPIRATION: "86400"
+      
+      # Logging
+      LOG_LEVEL: "info"
+      LOG_FORMAT: "json"
+    ports:
+      - "8080:8080"   # Management API
+      - "9500:9500"   # HTTP Server
+      - "2776:2776"   # SMPP Server
+      - "2905:2905"   # SIGTRAN Server
+    volumes:
+      - ./logs:/var/log/smsc
+      - ./config:/etc/smsc/config
+    networks:
+      - smsc_network
+    ulimits:
+      nofile:
+        soft: 1000000
+        hard: 1000000
+    restart: unless-stopped
+
+  # Prometheus for Metrics
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: smsc-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+    networks:
+      - smsc_network
+    restart: unless-stopped
+
+  # Grafana for Visualization
+  grafana:
+    image: grafana/grafana:latest
+    container_name: smsc-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
+      - ./monitoring/grafana/datasources:/etc/grafana/provisioning/datasources
+    networks:
+      - smsc_network
+    restart: unless-stopped
+
+  # Nginx for Load Balancing and SSL Termination
+  nginx:
+    image: nginx:alpine
+    container_name: smsc-nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf
+      - ./nginx/ssl:/etc/nginx/ssl
+    depends_on:
+      - smsc-core
+    networks:
+      - smsc_network
+    restart: unless-stopped
+
+networks:
+  smsc_network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data_1:
+  redis_data_2:
+  redis_data_3:
+  redis_data_4:
+  redis_data_5:
+  redis_data_6:
+  prometheus_data:
+  grafana_data:
+
+# ============================================================================
+# Configuration File (config.yaml)
+# ============================================================================
+---
+# Save as: config/config.yaml
+
+server:
+  http_port: 9500
+  smpp_port: 2776
+  sigtran_port: 2905
+  management_port: 8080
+  read_timeout: 30s
+  write_timeout: 30s
+  idle_timeout: 120s
+
+database:
+  driver: postgres
+  host: localhost
+  port: 5432
+  name: smsc_management
+  user: postgres
+  password: secure_password_here
+  max_connections: 100
+  max_idle_connections: 10
+  connection_lifetime: 3600s
+
+redis:
+  cluster_nodes:
+    - localhost:7000
+    - localhost:7001
+    - localhost:7002
+    - localhost:7003
+    - localhost:7004
+    - localhost:7005
+  pool_size: 100
+  min_idle_conns: 10
+  max_retries: 3
+  dial_timeout: 5s
+  read_timeout: 3s
+  write_timeout: 3s
+
+performance:
+  max_tps: 60000
+  worker_pool_size: 200
+  message_queue_size: 100000
+  concurrent_connections: 10000
+  batch_size: 1000
+  flush_interval: 1s
+
+features:
+  service_creation_environment: true
+  service_delivery_platform: true
+  load_balancing: true
+  rate_limiting: true
+  billing: true
+  partner_management: true
+  dlr_handling: true
+  message_retry: true
+
+smpp:
+  bind_timeout: 5s
+  enquire_link_interval: 30s
+  transaction_timeout: 60s
+  max_connections_per_partner: 10
+  window_size: 100
+
+http:
+  max_body_size: 10MB
+  cors_enabled: true
+  cors_origins: "*"
+  api_version: v1
+
+sigtran:
+  sctp_port: 2905
+  m3ua_enabled: true
+  sccp_enabled: true
+  map_version: 3
+  cap_version: 4
+
+routing:
+  cache_enabled: true
+  cache_ttl: 300s
+  default_priority: 100
+  load_balancing_strategy: weighted # options: round-robin, weighted, least-connections
+
+rate_limiting:
+  enabled: true
+  default_tps: 100
+  default_daily_limit: 1000000
+  burst_size: 200
+
+billing:
+  enabled: true
+  currency: USD
+  default_rate: 0.01
+  billing_cycle: daily # options: realtime, hourly, daily, monthly
+
+monitoring:
+  metrics_enabled: true
+  metrics_port: 9091
+  health_check_interval: 30s
+  log_level: info # options: debug, info, warn, error
+
+security:
+  jwt_secret: your-jwt-secret-here-change-in-production
+  jwt_expiration: 24h
+  api_key_length: 32
+  password_min_length: 8
+  max_login_attempts: 5
+  lockout_duration: 30m
+
+# ============================================================================
+# Dockerfile
+# ============================================================================
+---
+# Save as: Dockerfile
+
+FROM golang:1.21-alpine AS builder
+
+# Install dependencies
+RUN apk add --no-cache git make gcc musl-dev
+
+# Set working directory
+WORKDIR /app
+
+# Copy go mod files
+COPY go.mod go.sum ./
+RUN go mod download
+
+# Copy source code
+COPY . .
+
+# Build the application
+RUN CGO_ENABLED=1 GOOS=linux go build -a -installsuffix cgo -o smsc-core .
+
+# Final stage
+FROM alpine:latest
+
+RUN apk --no-cache add ca-certificates tzdata
+
+WORKDIR /root/
+
+# Copy binary from builder
+COPY --from=builder /app/smsc-core .
+
+# Copy configuration
+COPY --from=builder /app/config ./config
+
+# Expose ports
+EXPOSE 8080 9500 2776 2905
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+  CMD wget --no-verbose --tries=1 --spider http://localhost:8080/health || exit 1
+
+# Run the application
+CMD ["./smsc-core"]
+
+# ============================================================================
+# Makefile
+# ============================================================================
+---
+# Save as: Makefile
+
+.PHONY: build run test clean docker-build docker-up docker-down deploy
+
+# Build the application
+build:
+	@echo "Building SMSC Core..."
+	go build -o bin/smsc-core main.go
+
+# Run the application locally
+run:
+	@echo "Running SMSC Core..."
+	go run main.go
+
+# Run tests
+test:
+	@echo "Running tests..."
+	go test -v ./...
+
+# Run benchmarks
+bench:
+	@echo "Running benchmarks..."
+	go test -bench=. -benchmem ./...
+
+# Clean build artifacts
+clean:
+	@echo "Cleaning..."
+	rm -rf bin/
+	rm -rf logs/*
+	docker-compose down -v
+
+# Build Docker image
+docker-build:
+	@echo "Building Docker image..."
+	docker build -t smsc-core:latest .
+
+# Start all services with Docker Compose
+docker-up:
+	@echo "Starting SMSC Platform..."
+	docker-compose up -d
+
+# Stop all services
+docker-down:
+	@echo "Stopping SMSC Platform..."
+	docker-compose down
+
+# View logs
+logs:
+	docker-compose logs -f smsc-core
+
+# Initialize database
+init-db:
+	@echo "Initializing database..."
+	psql -U postgres -h localhost -f scripts/init-db.sql
+
+# Setup Redis cluster
+init-redis:
+	@echo "Initializing Redis cluster..."
+	./scripts/setup-redis-cluster.sh
+
+# Deploy to production
+deploy:
+	@echo "Deploying to production..."
+	./scripts/deploy.sh
+
+# Run database migrations
+migrate:
+	@echo "Running migrations..."
+	go run migrations/migrate.go
+
+# Generate API documentation
+docs:
+	@echo "Generating API documentation..."
+	swag init -g main.go
+
+# Install dependencies
+deps:
+	@echo "Installing dependencies..."
+	go mod download
+	go mod tidy
+
+# Format code
+fmt:
+	@echo "Formatting code..."
+	go fmt ./...
+	gofmt -s -w .
+
+# Lint code
+lint:
+	@echo "Linting code..."
+	golangci-lint run
+
+# Security scan
+security:
+	@echo "Running security scan..."
+	gosec ./...
+
+# Load test
+load-test:
+	@echo "Running load test..."
+	./scripts/load-test.sh
+
+# Backup database
+backup:
+	@echo "Backing up database..."
+	./scripts/backup-db.sh
+
+# Restore database
+restore:
+	@echo "Restoring database..."
+	./scripts/restore-db.sh $(file)
+
+# ============================================================================
+# go.mod file
+# ============================================================================
+---
+# Save as: go.mod
+
+module github.com/yourcompany/smsc-platform
+
+go 1.21
+
+require (
+	github.com/gin-gonic/gin v1.9.1
+	github.com/go-redis/redis/v8 v8.11.5
+	gorm.io/driver/postgres v1.5.4
+	gorm.io/gorm v1.25.5
+	github.com/google/uuid v1.5.0
+	github.com/golang-jwt/jwt/v5 v5.2.0
+	github.com/spf13/viper v1.18.2
+	go.uber.org/zap v1.26.0
+	golang.org/x/crypto v0.17.0
+	github.com/prometheus/client_golang v1.18.0
+	github.com/gorilla/websocket v1.5.1
+	gopkg.in/yaml.v3 v3.0.1
+)
+
+# ============================================================================
+# Nginx Configuration
+# ============================================================================
+---
+# Save as: nginx/nginx.conf
+
+events {
+    worker_connections 10000;
+    use epoll;
+}
+
+http {
+    upstream smsc_backend {
+        least_conn;
+        server smsc-core:8080 max_fails=3 fail_timeout=30s;
+        # Add more instances for horizontal scaling
+        # server smsc-core-2:8080 max_fails=3 fail_timeout=30s;
+        # server smsc-core-3:8080 max_fails=3 fail_timeout=30s;
+    }
+
+    # Rate limiting
+    limit_req_zone $binary_remote_addr zone=api_limit:10m rate=100r/s;
+    limit_conn_zone $binary_remote_addr zone=addr:10m;
+
+    server {
+        listen 80;
+        server_name smsc.yourdomain.com;
+
+        # Redirect to HTTPS
+        return 301 https://$server_name$request_uri;
+    }
+
+    server {
+        listen 443 ssl http2;
+        server_name smsc.yourdomain.com;
+
+        # SSL Configuration
+        ssl_certificate /etc/nginx/ssl/certificate.crt;
+        ssl_certificate_key /etc/nginx/ssl/private.key;
+        ssl_protocols TLSv1.2 TLSv1.3;
+        ssl_ciphers HIGH:!aNULL:!MD5;
+        ssl_prefer_server_ciphers on;
+
+        # Security headers
+        add_header X-Frame-Options "SAMEORIGIN" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-XSS-Protection "1; mode=block" always;
+        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+
+        # Rate limiting
+        limit_req zone=api_limit burst=200 nodelay;
+        limit_conn addr 100;
+
+        # API endpoints
+        location /api/ {
+            proxy_pass http://smsc_backend;
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection 'upgrade';
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_cache_bypass $http_upgrade;
+            proxy_connect_timeout 60s;
+            proxy_send_timeout 60s;
+            proxy_read_timeout 60s;
+        }
+
+        # WebSocket endpoint
+        location /ws {
+            proxy_pass http://smsc_backend;
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection "Upgrade";
+            proxy_set_header Host $host;
+        }
+
+        # Health check endpoint
+        location /health {
+            proxy_pass http://smsc_backend;
+            access_log off;
+        }
+
+        # Metrics endpoint (restrict access)
+        location /metrics {
+            proxy_pass http://smsc_backend;
+            allow 10.0.0.0/8;
+            deny all;
+        }
+    }
+}
+
+# ============================================================================
+# Prometheus Configuration
+# ============================================================================
+---
+# Save as: monitoring/prometheus.yml
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: 'smsc-core'
+    static_configs:
+      - targets: ['smsc-core:9091']
+    metrics_path: '/metrics'
+
+  - job_name: 'postgres'
+    static_configs:
+      - targets: ['postgres-exporter:9187']
+
+  - job_name: 'redis'
+    static_configs:
+      - targets: ['redis-exporter:9121']
+
+# ============================================================================
+# Database Initialization Script
+# ============================================================================
+---
+# Save as: scripts/init-db.sql
+
+-- Create databases
+CREATE DATABASE IF NOT EXISTS smsc_management;
+CREATE DATABASE IF NOT EXISTS db_insert_data;
+
+-- Connect to smsc_management
+\c smsc_management;
+
+-- Create extensions
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+CREATE EXTENSION IF NOT EXISTS "pg_stat_statements";
+
+-- Create indexes for performance
+CREATE INDEX IF NOT EXISTS idx_messages_partner_id ON messages(partner_id);
+CREATE INDEX IF NOT EXISTS idx_messages_status ON messages(status);
+CREATE INDEX IF NOT EXISTS idx_messages_created_at ON messages(created_at);
+CREATE INDEX IF NOT EXISTS idx_messages_destination ON messages(destination);
+
+-- Create CDR table
+CREATE TABLE IF NOT EXISTS cdr (
+    id SERIAL PRIMARY KEY,
+    message_id VARCHAR(100) UNIQUE NOT NULL,
+    partner_id INTEGER NOT NULL,
+    source VARCHAR(20),
+    destination VARCHAR(20),
+    message_text TEXT,
+    submit_time TIMESTAMP,
+    delivery_time TIMESTAMP,
+    status VARCHAR(20),
+    error_code VARCHAR(50),
+    cost DECIMAL(10, 4),
+    gateway_id INTEGER,
+    protocol VARCHAR(20),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_cdr_partner_id ON cdr(partner_id);
+CREATE INDEX idx_cdr_created_at ON cdr(created_at);
+
+-- Grant permissions
+GRANT ALL PRIVILEGES ON DATABASE smsc_management TO postgres;
+GRANT ALL PRIVILEGES ON DATABASE db_insert_data TO postgres;
