@@ -98,6 +98,15 @@ This repository delivers a production-ready, multi-tenant SMSC platform inspired
 - **Cluster scaling:** place the broker behind Kafka/NATS for multi-node throughput or run multiple instances behind Anycast/Load balancers.
 - **Advanced firewalling:** integrate DPI modules, ML-based anomaly detection, or real-time dashboards using the existing rule engine contracts.
 
+## Security Validation & Hardening
+
+- **Static analysis (SAST):** the Go sources were formatted (`gofmt`) and evaluated with `go vet` to surface common correctness or injection issues. No findings were reported in the current snapshot. For deeper coverage, integrate `gosec`/`golangci-lint` in CI once internet access or private mirrors are available.
+- **Tests:** `go test ./...` executes package self-checks (currently informational because no unit tests exist). Add regression suites around protocol handlers, firewall rules, and SCE flows to prevent regressions as features expand.
+- **Secrets review:** the repository contains only sample configuration with placeholder credentials. Prior to deployment, plug the configuration into a secrets manager (Vault, AWS Secrets Manager, etc.) and audit commits with tools such as `trufflehog` or `gitleaks`.
+- **Dynamic testing (DAST):** stage the compiled binary with representative network peers and exercise SMPP/HTTP/SIGTRAN/USSD ingress using fuzzers or scanners (e.g., OWASP ZAP, Boofuzz). Capture firewall decisions and verify logging/alerting pathways.
+- **Software composition analysis (SCA):** when third-party modules are added, pin versions via `go.mod`, run `go mod verify`, and attach `govulncheck` (or GitHub Dependabot) to monitor disclosed CVEs.
+- **Runtime security:** deploy with syscall/seccomp confinement, resource quotas, and mandatory TLS on management interfaces. Enable structured audit logging to feed SIEM or anomaly detection pipelines.
+
 ## Documentation Assets
 
 Additional PDFs and Markdown guides included in the repository elaborate deployment, integration, and architecture options. Start with:

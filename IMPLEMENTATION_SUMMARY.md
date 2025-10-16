@@ -2,6 +2,12 @@
 
 ## ✅ Completed Components
 
+## 🔒 Security & Quality Checks
+- `gofmt` applied across all Go sources to ensure consistent formatting and reduce diff noise.
+- `GOPROXY=off go vet ./...` executed to flag common correctness and injection risks; the current codebase passes without findings.
+- `GOPROXY=off go test ./...` run (packages currently report "[no test files]") to validate build integrity; add targeted unit/integration tests to expand coverage.
+- Recommended follow-ups: integrate `gosec`, dependency vulnerability scanners, and automate secrets detection (`gitleaks`/`trufflehog`) in CI once the environment has access to required binaries or mirrors.
+
 ### Backend (Go) - Fully Implemented
 
 #### Core Engine Files

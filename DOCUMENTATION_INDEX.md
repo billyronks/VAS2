@@ -309,6 +309,16 @@ A: See DEPLOYMENT_GUIDE.md → SSL/TLS Setup
 
 ---
 
+## 🔐 Security Validation Resources
+
+- **Static analysis & tests**: See `README.md` → *Security Validation & Hardening* and `IMPLEMENTATION_SUMMARY.md` → *Security & Quality Checks* for the latest tooling runs (`gofmt`, `go vet`, `go test`).
+- **Dynamic scanning**: Pair the deployment instructions with OWASP ZAP or custom fuzzing harnesses when staging the HTTP/SMPP/USSD endpoints.
+- **Secrets management**: Review `config.json` for placeholders and integrate an enterprise secrets manager prior to production deployment.
+
+These pointers consolidate where to find actionable steps requested for SAST/DAST/SCA and runtime hardening.
+
+---
+
 ## 🎯 Quick Links
 
 | Document | Purpose | Time | Priority |

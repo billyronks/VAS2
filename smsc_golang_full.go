@@ -47,11 +47,11 @@ type Config struct {
 	ConcurrentConnections int
 
 	// Features
-	EnableSCE             bool
-	EnableSDP             bool
-	EnableLoadBalancing   bool
-	EnableRateLimiting    bool
-	EnableBilling         bool
+	EnableSCE               bool
+	EnableSDP               bool
+	EnableLoadBalancing     bool
+	EnableRateLimiting      bool
+	EnableBilling           bool
 	EnablePartnerManagement bool
 }
 
@@ -65,15 +65,15 @@ var AppConfig = &Config{
 		"localhost:7000", "localhost:7001", "localhost:7002",
 		"localhost:7003", "localhost:7004", "localhost:7005",
 	},
-	MaxTPS:                60000,
-	WorkerPoolSize:        200,
-	MessageQueueSize:      100000,
-	ConcurrentConnections: 10000,
-	EnableSCE:             true,
-	EnableSDP:             true,
-	EnableLoadBalancing:   true,
-	EnableRateLimiting:    true,
-	EnableBilling:         true,
+	MaxTPS:                  60000,
+	WorkerPoolSize:          200,
+	MessageQueueSize:        100000,
+	ConcurrentConnections:   10000,
+	EnableSCE:               true,
+	EnableSDP:               true,
+	EnableLoadBalancing:     true,
+	EnableRateLimiting:      true,
+	EnableBilling:           true,
 	EnablePartnerManagement: true,
 }
 
@@ -82,29 +82,29 @@ var AppConfig = &Config{
 // ============================================================================
 
 type Partner struct {
-	ID                uint      `gorm:"primaryKey" json:"id"`
-	SystemID          string    `gorm:"uniqueIndex;not null" json:"system_id"`
-	Password          string    `json:"-"`
-	CompanyName       string    `json:"company_name"`
-	Email             string    `json:"email"`
-	Status            string    `json:"status"` // active, suspended, inactive
-	TPSLimit          int       `json:"tps_limit"`
-	DailyLimit        int       `json:"daily_limit"`
-	Balance           float64   `json:"balance"`
-	Protocol          string    `json:"protocol"` // SMPP, HTTP, SIGTRAN
-	APIKey            string    `gorm:"uniqueIndex" json:"api_key"`
-	WebhookURL        string    `json:"webhook_url"`
-	DLRCallbackURL    string    `json:"dlr_callback_url"`
-	CreatedAt         time.Time `json:"created_at"`
-	UpdatedAt         time.Time `json:"updated_at"`
+	ID             uint      `gorm:"primaryKey" json:"id"`
+	SystemID       string    `gorm:"uniqueIndex;not null" json:"system_id"`
+	Password       string    `json:"-"`
+	CompanyName    string    `json:"company_name"`
+	Email          string    `json:"email"`
+	Status         string    `json:"status"` // active, suspended, inactive
+	TPSLimit       int       `json:"tps_limit"`
+	DailyLimit     int       `json:"daily_limit"`
+	Balance        float64   `json:"balance"`
+	Protocol       string    `json:"protocol"` // SMPP, HTTP, SIGTRAN
+	APIKey         string    `gorm:"uniqueIndex" json:"api_key"`
+	WebhookURL     string    `json:"webhook_url"`
+	DLRCallbackURL string    `json:"dlr_callback_url"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
 }
 
 type Route struct {
 	ID              uint      `gorm:"primaryKey" json:"id"`
 	Name            string    `json:"name"`
 	Priority        int       `json:"priority"`
-	SourcePattern   string    `json:"source_pattern"`   // Regex for source number
-	DestPattern     string    `json:"dest_pattern"`     // Regex for destination
+	SourcePattern   string    `json:"source_pattern"` // Regex for source number
+	DestPattern     string    `json:"dest_pattern"`   // Regex for destination
 	CountryCode     string    `json:"country_code"`
 	NetworkCode     string    `json:"network_code"`
 	GatewayID       uint      `json:"gateway_id"`
@@ -133,23 +133,23 @@ type Gateway struct {
 }
 
 type Message struct {
-	ID              string    `gorm:"primaryKey" json:"id"`
-	PartnerID       uint      `json:"partner_id"`
-	Source          string    `json:"source"`
-	Destination     string    `json:"destination"`
-	MessageText     string    `json:"message_text"`
-	MessageType     string    `json:"message_type"` // SMS, MMS, USSD
-	Protocol        string    `json:"protocol"`
-	Priority        int       `json:"priority"`
-	Status          string    `json:"status"` // pending, routing, sent, delivered, failed
-	GatewayID       uint      `json:"gateway_id"`
-	SubmitTime      time.Time `json:"submit_time"`
-	DeliveryTime    time.Time `json:"delivery_time"`
-	ErrorCode       string    `json:"error_code"`
-	RetryCount      int       `json:"retry_count"`
-	DLRStatus       string    `json:"dlr_status"`
-	Cost            float64   `json:"cost"`
-	CreatedAt       time.Time `json:"created_at"`
+	ID           string    `gorm:"primaryKey" json:"id"`
+	PartnerID    uint      `json:"partner_id"`
+	Source       string    `json:"source"`
+	Destination  string    `json:"destination"`
+	MessageText  string    `json:"message_text"`
+	MessageType  string    `json:"message_type"` // SMS, MMS, USSD
+	Protocol     string    `json:"protocol"`
+	Priority     int       `json:"priority"`
+	Status       string    `json:"status"` // pending, routing, sent, delivered, failed
+	GatewayID    uint      `json:"gateway_id"`
+	SubmitTime   time.Time `json:"submit_time"`
+	DeliveryTime time.Time `json:"delivery_time"`
+	ErrorCode    string    `json:"error_code"`
+	RetryCount   int       `json:"retry_count"`
+	DLRStatus    string    `json:"dlr_status"`
+	Cost         float64   `json:"cost"`
+	CreatedAt    time.Time `json:"created_at"`
 }
 
 type Service struct {
@@ -180,14 +180,14 @@ type ServiceLog struct {
 // ============================================================================
 
 type MessageQueue struct {
-	inbound         chan *Message
-	routing         chan *Message
-	delivery        chan *Message
-	dlr             chan *DLR
-	workerPool      *WorkerPool
-	redisClient     *redis.ClusterClient
-	ctx             context.Context
-	metrics         *Metrics
+	inbound     chan *Message
+	routing     chan *Message
+	delivery    chan *Message
+	dlr         chan *DLR
+	workerPool  *WorkerPool
+	redisClient *redis.ClusterClient
+	ctx         context.Context
+	metrics     *Metrics
 }
 
 type DLR struct {
@@ -388,25 +388,25 @@ func (wp *WorkerPool) Stop() {
 // ============================================================================
 
 type SMPPServer struct {
-	port        string
-	sessions    map[string]*SMPPSession
-	sessionLock sync.RWMutex
+	port         string
+	sessions     map[string]*SMPPSession
+	sessionLock  sync.RWMutex
 	messageQueue *MessageQueue
 }
 
 type SMPPSession struct {
-	SystemID    string
-	PartnerID   uint
-	Bound       bool
-	BindType    string
-	TPSCounter  int
-	LastReset   time.Time
+	SystemID   string
+	PartnerID  uint
+	Bound      bool
+	BindType   string
+	TPSCounter int
+	LastReset  time.Time
 }
 
 func NewSMPPServer(port string, mq *MessageQueue) *SMPPServer {
 	return &SMPPServer{
-		port:        port,
-		sessions:    make(map[string]*SMPPSession),
+		port:         port,
+		sessions:     make(map[string]*SMPPSession),
 		messageQueue: mq,
 	}
 }
@@ -415,7 +415,7 @@ func (s *SMPPServer) Start() {
 	// SMPP server implementation would go here
 	// This is a simplified placeholder
 	log.Printf("SMPP Server started on port %s\n", s.port)
-	
+
 	// In real implementation, you would:
 	// 1. Listen for TCP connections
 	// 2. Handle SMPP PDUs (bind, submit_sm, deliver_sm, etc.)
@@ -554,8 +554,8 @@ func (s *HTTPServer) handleSendSMS(c *gin.Context) {
 
 func (s *HTTPServer) handleBatchSMS(c *gin.Context) {
 	var req struct {
-		APIKey   string   `json:"api_key" binding:"required"`
-		Source   string   `json:"source" binding:"required"`
+		APIKey   string `json:"api_key" binding:"required"`
+		Source   string `json:"source" binding:"required"`
 		Messages []struct {
 			Destination string `json:"destination" binding:"required"`
 			Message     string `json:"message" binding:"required"`
@@ -574,7 +574,7 @@ func (s *HTTPServer) handleBatchSMS(c *gin.Context) {
 	}
 
 	messageIDs := make([]string, 0, len(req.Messages))
-	
+
 	for _, m := range req.Messages {
 		msg := &Message{
 			ID:          GenerateMessageID(),
@@ -588,7 +588,7 @@ func (s *HTTPServer) handleBatchSMS(c *gin.Context) {
 			SubmitTime:  time.Now(),
 			CreatedAt:   time.Now(),
 		}
-		
+
 		s.messageQueue.inbound <- msg
 		messageIDs = append(messageIDs, msg.ID)
 	}
@@ -619,7 +619,7 @@ func (s *HTTPServer) handleGetStatus(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"message_id":    msg.ID,
 		"status":        msg.Status,
-		"dlr_status":    msg.DLR Status,
+		"dlr_status":    msg.DLRStatus,
 		"submit_time":   msg.SubmitTime,
 		"delivery_time": msg.DeliveryTime,
 	})
@@ -878,12 +878,12 @@ func (s *HTTPServer) executeService(c *gin.Context) {
 func (s *HTTPServer) getServiceLogs(c *gin.Context) {
 	var logs []ServiceLog
 	db := GetDB()
-	
+
 	serviceID := c.Query("service_id")
 	if serviceID != "" {
 		db = db.Where("service_id = ?", serviceID)
 	}
-	
+
 	db.Order("created_at DESC").Limit(100).Find(&logs)
 	c.JSON(http.StatusOK, logs)
 }
@@ -940,7 +940,7 @@ func (s *SIGTRANServer) Start() {
 	// SIGTRAN/M3UA/SCTP implementation would go here
 	// This handles SS7 signaling over IP
 	log.Printf("SIGTRAN Server started on port %s\n", s.port)
-	
+
 	// In real implementation:
 	// 1. Setup SCTP listener
 	// 2. Handle M3UA layer
@@ -953,9 +953,9 @@ func (s *SIGTRANServer) Start() {
 // ============================================================================
 
 type RoutingEngine struct {
-	routes  []Route
-	mu      sync.RWMutex
-	cache   map[string]*Route
+	routes []Route
+	mu     sync.RWMutex
+	cache  map[string]*Route
 }
 
 func NewRoutingEngine() *RoutingEngine {
@@ -1149,13 +1149,13 @@ func (rl *RateLimiter) resetCounters() {
 // ============================================================================
 
 type Metrics struct {
-	TotalProcessed   int64
-	TotalSent        int64
-	TotalFailed      int64
-	TotalDLR         int64
-	CurrentTPS       int64
-	LastTPSReset     time.Time
-	mu               sync.RWMutex
+	TotalProcessed int64
+	TotalSent      int64
+	TotalFailed    int64
+	TotalDLR       int64
+	CurrentTPS     int64
+	LastTPSReset   time.Time
+	mu             sync.RWMutex
 }
 
 func NewMetrics() *Metrics {
@@ -1424,10 +1424,10 @@ func ExecuteServiceTest(id, source, destination, message string) map[string]inte
 func ExecuteService(serviceID uint, source, destination, message string) map[string]interface{} {
 	// Service execution logic
 	startTime := time.Now()
-	
+
 	var service Service
 	db.First(&service, serviceID)
-	
+
 	// Log the execution
 	log := ServiceLog{
 		ServiceID:   serviceID,
@@ -1438,7 +1438,7 @@ func ExecuteService(serviceID uint, source, destination, message string) map[str
 		CreatedAt:   time.Now(),
 	}
 	db.Create(&log)
-	
+
 	return map[string]interface{}{
 		"success":      true,
 		"service_name": service.Name,
@@ -1449,10 +1449,10 @@ func ExecuteService(serviceID uint, source, destination, message string) map[str
 func GetPartnerMetrics(id string) map[string]interface{} {
 	var totalMessages int64
 	var sentMessages int64
-	
+
 	db.Model(&Message{}).Where("partner_id = ?", id).Count(&totalMessages)
 	db.Model(&Message{}).Where("partner_id = ? AND status = ?", id, "sent").Count(&sentMessages)
-	
+
 	return map[string]interface{}{
 		"total_messages": totalMessages,
 		"sent_messages":  sentMessages,
@@ -1463,10 +1463,10 @@ func GetPartnerMetrics(id string) map[string]interface{} {
 func GetGatewayMetrics(id string) map[string]interface{} {
 	var totalMessages int64
 	var sentMessages int64
-	
+
 	db.Model(&Message{}).Where("gateway_id = ?", id).Count(&totalMessages)
 	db.Model(&Message{}).Where("gateway_id = ? AND status = ?", id, "sent").Count(&sentMessages)
-	
+
 	return map[string]interface{}{
 		"total_messages": totalMessages,
 		"sent_messages":  sentMessages,

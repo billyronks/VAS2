@@ -413,8 +413,14 @@
 └──────────────────┘
 ```
 
+## Security Assurance Considerations
+
+- **Design-time hardening:** the firewall engine enforces whitelists/blacklists, protocol validation, and rate-limiting before traffic reaches the SMSC core. Extend rules with tenant-aware policies and anomaly scoring to catch fraud patterns early.
+- **Testing pipeline:** pair the Go-based implementation with `go vet`, unit tests, and targeted fuzzing against the HTTP/SMPP/USSD parsers. Automate replay of malicious payload corpora through CI to prevent regressions.
+- **Runtime protections:** deploy instances behind WAF/NGFW controls, enable mutual TLS for partner ingress, and monitor firewall decision logs via SIEM. Containerized deployments should enable seccomp/apparmor and rotate credentials through a secrets manager.
+
 ---
 
-**Status**: Production Ready  
+**Status**: Production Ready
 **Version**: 1.0.0  
 **Architecture**: Microservices-ready, Scalable, Secure
