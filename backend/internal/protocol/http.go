@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -58,16 +59,28 @@ func (h *HTTPConnector) handleMO(w http.ResponseWriter, r *http.Request) {
 		Source      string            `json:"source"`
 		Destination string            `json:"destination"`
 		Text        string            `json:"text"`
+		Channel     string            `json:"channel"`
 		Metadata    map[string]string `json:"metadata"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	protocol := core.ProtocolHTTP
+	if payload.Channel != "" {
+		if parsed, ok := core.ParseProtocol(payload.Channel); ok {
+			protocol = parsed
+		} else {
+			if payload.Metadata == nil {
+				payload.Metadata = make(map[string]string)
+			}
+			payload.Metadata["declared_channel"] = strings.ToUpper(payload.Channel)
+		}
+	}
 	msg := &core.Message{
 		ID:          payload.ID,
 		TenantID:    payload.TenantID,
-		Protocol:    core.ProtocolHTTP,
+		Protocol:    protocol,
 		Source:      payload.Source,
 		Destination: payload.Destination,
 		Payload:     []byte(payload.Text),

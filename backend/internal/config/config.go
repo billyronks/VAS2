@@ -72,19 +72,22 @@ type ObservabilityConfig struct {
 
 // Config describes the entire runtime configuration.
 type Config struct {
-	HTTP     ProtocolConfig        `json:"http"`
-	HTTPS    ProtocolConfig        `json:"https"`
-	SMPP     ProtocolConfig        `json:"smpp"`
-	SIGTRAN  ProtocolConfig        `json:"sigtran"`
-	USSD     ProtocolConfig        `json:"ussd"`
-	Database DatabaseConfig        `json:"database"`
-	Redis    RedisConfig           `json:"redis"`
-	Multi    MultiTenantConfig     `json:"multi_tenant"`
-	Firewall FirewallConfig        `json:"firewall"`
-	Pipeline PipelineConfig        `json:"pipeline"`
-	Observ   ObservabilityConfig   `json:"observability"`
-	SCE      ServiceCreationConfig `json:"sce"`
-	SDP      SDPConfig             `json:"sdp"`
+	HTTP     ProtocolConfig            `json:"http"`
+	HTTPS    ProtocolConfig            `json:"https"`
+	SMPP     ProtocolConfig            `json:"smpp"`
+	SIGTRAN  ProtocolConfig            `json:"sigtran"`
+	XMPP     ProtocolConfig            `json:"xmpp"`
+	OTT      map[string]ProtocolConfig `json:"ott"`
+	Voice    ProtocolConfig            `json:"voice"`
+	Database DatabaseConfig            `json:"database"`
+	Redis    RedisConfig               `json:"redis"`
+	Multi    MultiTenantConfig         `json:"multi_tenant"`
+	Firewall FirewallConfig            `json:"firewall"`
+	Pipeline PipelineConfig            `json:"pipeline"`
+	Observ   ObservabilityConfig       `json:"observability"`
+	SCE      ServiceCreationConfig     `json:"sce"`
+	SDP      SDPConfig                 `json:"sdp"`
+	Flex     FlexConfig                `json:"flex"`
 }
 
 // ServiceCreationConfig controls the service creation environment.
@@ -100,6 +103,13 @@ type SDPConfig struct {
 	WorkflowQueue int           `json:"workflow_queue"`
 	CallbackURL   string        `json:"callback_url"`
 	Timeout       time.Duration `json:"timeout"`
+}
+
+// FlexConfig captures the "Acrobatic Flexibility" deployment options.
+type FlexConfig struct {
+	DeploymentModes []string `json:"deployment_modes"`
+	PaymentOptions  []string `json:"payment_options"`
+	ServiceTiers    []string `json:"service_tiers"`
 }
 
 // Load reads configuration from disk.

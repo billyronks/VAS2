@@ -1,10 +1,12 @@
-# SMSC Firewall - Complete System Architecture
+# UCaaS Firewall - Complete System Architecture
+
+> **Context Update:** This architecture now defends the Alaris Labs Unified Communications Hub spanning the inVoice voice suite and omnichannel messaging connectors (SMPP, HTTPS, XMPP, WhatsApp, Instagram, Telegram, Messenger, Viber, RCS). References to the legacy USSD gateway have been replaced with omnichannel connectors.
 
 ## High-Level Architecture
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
-│                        SMSC/USSD Gateway                         │
+│                        Unified Communications Hub                         │
 │                     (Your Existing System)                       │
 └───────────────────────────┬──────────────────────────────────────┘
                             │

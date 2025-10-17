@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"log"
+	"math/rand"
+	"strconv"
 	"time"
 
 	"github.com/example/smsc/internal/core"
@@ -74,28 +76,7 @@ func (s *SIGTRANConnector) Name() string { return s.name }
 
 func (s *SIGTRANConnector) Start(ctx context.Context, queue chan<- *core.Message) error {
 	go func() {
-		<-ctx.Done()
-	}()
-	log.Printf("SIGTRAN connector %s initialized", s.name)
-	return nil
-}
-
-func (s *SIGTRANConnector) Stop() error { return nil }
-
-// USSDGatewayConnector handles USSD sessions bridging to SMPP or HTTP.
-type USSDGatewayConnector struct {
-	name string
-}
-
-func NewUSSDGatewayConnector(name string) *USSDGatewayConnector {
-	return &USSDGatewayConnector{name: name}
-}
-
-func (u *USSDGatewayConnector) Name() string { return u.name }
-
-func (u *USSDGatewayConnector) Start(ctx context.Context, queue chan<- *core.Message) error {
-	go func() {
-		ticker := time.NewTicker(10 * time.Second)
+		ticker := time.NewTicker(30 * time.Second)
 		defer ticker.Stop()
 		for {
 			select {
@@ -103,20 +84,141 @@ func (u *USSDGatewayConnector) Start(ctx context.Context, queue chan<- *core.Mes
 				return
 			case t := <-ticker.C:
 				queue <- &core.Message{
-					ID:          "ussd-keepalive",
-					TenantID:    "internal",
-					Protocol:    core.ProtocolUSSD,
-					Source:      "*123#",
-					Destination: "ussd",
-					Payload:     []byte("keepalive"),
+					ID:          "sigtran-link-test",
+					TenantID:    "voice-core",
+					Protocol:    core.ProtocolSIGTRAN,
+					Source:      "stp",
+					Destination: "sigtran-monitor",
+					Payload:     []byte("link-test"),
 					SubmitTime:  t,
-					Metadata:    map[string]string{"type": "keepalive"},
 				}
 			}
 		}
 	}()
-	log.Printf("USSD gateway %s online", u.name)
+	log.Printf("SIGTRAN connector %s initialized", s.name)
 	return nil
 }
 
-func (u *USSDGatewayConnector) Stop() error { return nil }
+func (s *SIGTRANConnector) Stop() error { return nil }
+
+// XMPPConnector represents carrier-grade chat ingestion (e.g. MongooseIM).
+type XMPPConnector struct {
+	name string
+}
+
+func NewXMPPConnector(name string) *XMPPConnector { return &XMPPConnector{name: name} }
+
+func (x *XMPPConnector) Name() string { return x.name }
+
+func (x *XMPPConnector) Start(ctx context.Context, queue chan<- *core.Message) error {
+	go func() {
+		ticker := time.NewTicker(3 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case t := <-ticker.C:
+				queue <- &core.Message{
+					ID:          "xmpp-ping",
+					TenantID:    "ucaas-core",
+					Protocol:    core.ProtocolXMPP,
+					Source:      "mongooseim",
+					Destination: "presence-service",
+					Payload:     []byte("ping"),
+					SubmitTime:  t,
+					Metadata: map[string]string{
+						"cluster": "primary",
+					},
+				}
+			}
+		}
+	}()
+	log.Printf("XMPP connector %s streaming events", x.name)
+	return nil
+}
+
+func (x *XMPPConnector) Stop() error { return nil }
+
+// OTTConnector simulates OTT/social channel webhooks (WhatsApp, Instagram, Telegram, etc.).
+type OTTConnector struct {
+	name     string
+	protocol core.MessageProtocol
+}
+
+func NewOTTConnector(name string, protocol core.MessageProtocol) *OTTConnector {
+	return &OTTConnector{name: name, protocol: protocol}
+}
+
+func (o *OTTConnector) Name() string { return o.name }
+
+func (o *OTTConnector) Start(ctx context.Context, queue chan<- *core.Message) error {
+	go func() {
+		ticker := time.NewTicker(7 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case t := <-ticker.C:
+				queue <- &core.Message{
+					ID:          o.protocol.String() + "-event",
+					TenantID:    "ott-suite",
+					Protocol:    o.protocol,
+					Source:      string(o.protocol),
+					Destination: "campaign-orchestrator",
+					Payload:     []byte("notification"),
+					SubmitTime:  t,
+					Metadata: map[string]string{
+						"fallback": "enabled",
+					},
+				}
+			}
+		}
+	}()
+	log.Printf("OTT connector %s streaming %s", o.name, o.protocol)
+	return nil
+}
+
+func (o *OTTConnector) Stop() error { return nil }
+
+// VoiceCDRConnector represents ingestion of wholesale voice CDR batches.
+type VoiceCDRConnector struct {
+	name string
+}
+
+func NewVoiceCDRConnector(name string) *VoiceCDRConnector { return &VoiceCDRConnector{name: name} }
+
+func (v *VoiceCDRConnector) Name() string { return v.name }
+
+func (v *VoiceCDRConnector) Start(ctx context.Context, queue chan<- *core.Message) error {
+	go func() {
+		ticker := time.NewTicker(15 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case t := <-ticker.C:
+				cdrCount := 100000 + rand.Intn(1000)
+				queue <- &core.Message{
+					ID:          "voice-cdr-batch",
+					TenantID:    "inVoice",
+					Protocol:    core.ProtocolVoiceCDR,
+					Source:      "billing-node",
+					Destination: "revenue-assurance",
+					Payload:     []byte("cdr-batch"),
+					SubmitTime:  t,
+					Metadata: map[string]string{
+						"records":        strconv.Itoa(cdrCount),
+						"geo_redundancy": "active",
+					},
+				}
+			}
+		}
+	}()
+	log.Printf("Voice CDR connector %s streaming batches", v.name)
+	return nil
+}
+
+func (v *VoiceCDRConnector) Stop() error { return nil }

@@ -1,10 +1,12 @@
-# SMSC Firewall - Complete System Architecture
+# UCaaS Firewall - Complete System Architecture
+
+> **Context Update:** This duplicate copy reflects the same Unified Communications Hub scope—spanning inVoice voice analytics and OTT/XMPP messaging connectors—replacing references to the retired USSD gateway.
 
 ## High-Level Architecture
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
-│                        SMSC/USSD Gateway                         │
+│                        Unified Communications Hub                         │
 │                     (Your Existing System)                       │
 └───────────────────────────┬──────────────────────────────────────┘
                             │

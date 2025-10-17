@@ -1,8 +1,8 @@
-# SMSC Firewall System - Complete Package
+# UCaaS Firewall System - Complete Package
 
 ## 🎯 System Overview
 
-You now have a **complete, production-ready SMSC Firewall system** with both backend and frontend components, fully integrated and ready to connect with your SMSC/USSD Gateway.
+You now have a **complete, production-ready UCaaS firewall system** with both backend and frontend components, fully integrated and ready to connect with your Unified Communications Hub spanning the inVoice suite and omnichannel messaging fabric.
 
 ## ✅ What Has Been Delivered
 
@@ -307,7 +307,7 @@ Your complete SMSC Firewall system is located at:
 
 ```
 ┌──────────────────────────────────────────────────┐
-│              Your SMSC/USSD Gateway              │
+│              Your Unified Communications Hub              │
 │          (Existing Message Infrastructure)        │
 └─────────────────────┬────────────────────────────┘
                       │ HTTP API
@@ -436,6 +436,6 @@ Your SMSC Firewall system is complete and ready to protect your messaging infras
 **Status**: ✅ Production Ready  
 **Location**: `/home/claude/smsc-firewall/`  
 **Components**: Backend (Go) + Frontend (React) + Documentation  
-**Integration**: Direct compatibility with SMSC/USSD Gateway  
+**Integration**: Direct compatibility with Unified Communications Hub  
 
 **Need Help?** Check the comprehensive documentation in the `docs/` folder!

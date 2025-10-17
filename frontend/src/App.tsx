@@ -16,17 +16,27 @@ interface Rule {
   protocols: string[]
 }
 
+interface VoiceSnapshot {
+  cdrPerMinute: number
+  geoRedundancy: string
+}
+
 const mockMetrics: MetricSample[] = Array.from({ length: 10 }).map((_, idx) => ({
   timestamp: new Date(Date.now() - idx * 60000).toISOString(),
-  tps: 80000 + idx * 1500,
-  queueDepth: 500 + idx * 10,
-  firewallBlocks: idx * 2
+  tps: 100000 - idx * 1200,
+  queueDepth: 400 + idx * 15,
+  firewallBlocks: idx * 3,
 }))
 
 const mockRules: Rule[] = [
-  { id: 'default-allow', name: 'Allow All', action: 'allow', tenants: ['*'], protocols: ['HTTP', 'SMPP'] },
-  { id: 'fraud-geo', name: 'Block Fraud Geo', action: 'block', tenants: ['tenant-a'], protocols: ['SMPP'] }
+  { id: 'omni-allow', name: 'Allow Tier-1 Campaigns', action: 'allow', tenants: ['orange', 'china-telecom'], protocols: ['SMPP', 'XMPP', 'WHATSAPP'] },
+  { id: 'rcs-fraud', name: 'Block Fraudulent RCS', action: 'block', tenants: ['global-mno'], protocols: ['RCS'] },
 ]
+
+const voiceSnapshot: VoiceSnapshot = {
+  cdrPerMinute: 200000,
+  geoRedundancy: 'Active-Active',
+}
 
 export function App() {
   const [metrics, setMetrics] = useState<MetricSample[]>(mockMetrics)
@@ -36,9 +46,9 @@ export function App() {
     const timer = setInterval(() => {
       setMetrics(prev => [{
         timestamp: new Date().toISOString(),
-        tps: 90000 + Math.random() * 5000,
-        queueDepth: 400 + Math.random() * 100,
-        firewallBlocks: Math.floor(Math.random() * 5)
+        tps: 98000 + Math.random() * 4000,
+        queueDepth: 350 + Math.random() * 80,
+        firewallBlocks: Math.floor(Math.random() * 6),
       }, ...prev.slice(0, 9)])
     }, 5000)
     return () => clearInterval(timer)
@@ -50,10 +60,10 @@ export function App() {
   const onAddRule = () => {
     const newRule: Rule = {
       id: `rule-${rules.length + 1}`,
-      name: `Rule ${rules.length + 1}`,
+      name: `Flex Tier Guard ${rules.length + 1}`,
       action: 'flag',
-      tenants: ['tenant-default'],
-      protocols: ['HTTP']
+      tenants: ['white-label-tenant'],
+      protocols: ['WHATSAPP', 'INSTAGRAM'],
     }
     setRules(prev => [newRule, ...prev])
   }
@@ -61,28 +71,29 @@ export function App() {
   return (
     <div className="layout">
       <header>
-        <h1>SMSC Control Center</h1>
-        <p>Real-time visibility across SMPP, SIGTRAN, HTTPS and USSD gateways.</p>
+        <h1>Alaris Labs UCaaS Command Center</h1>
+        <p>Observability across inVoice CDR flows and the omnichannel messaging fabric (SMPP, XMPP, WhatsApp, Instagram, Telegram, Messenger, Viber, RCS).</p>
       </header>
       <section className="grid">
         <article>
-          <h2>Instant Throughput</h2>
+          <h2>Messaging Throughput</h2>
           <div className="metric">{latest.tps.toFixed(0)} TPS</div>
           <p>Queue depth: {latest.queueDepth.toFixed(0)}</p>
         </article>
         <article>
-          <h2>Firewall Insights</h2>
-          <div className="metric">{totalBlocks} blocked (5 min)</div>
-          <button onClick={onAddRule}>Add Rule</button>
+          <h2>Voice & Flexibility</h2>
+          <div className="metric">{voiceSnapshot.cdrPerMinute.toLocaleString()} CDR/min</div>
+          <p>Geo redundancy: {voiceSnapshot.geoRedundancy}</p>
+          <p>Flex modes: SaaS / On-Prem · License / MRC / Installment</p>
         </article>
         <article>
-          <h2>Tenant Overview</h2>
-          <p>Partners onboarded: 42</p>
-          <p>Active services: 15</p>
+          <h2>Firewall Insights</h2>
+          <div className="metric">{totalBlocks} actions (5 min)</div>
+          <button onClick={onAddRule}>Author Flex Guard</button>
         </article>
       </section>
       <section>
-        <h2>Firewall Rules</h2>
+        <h2>Policy Catalogue</h2>
         <table>
           <thead>
             <tr>
@@ -109,4 +120,3 @@ export function App() {
     </div>
   )
 }
-

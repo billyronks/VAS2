@@ -74,17 +74,22 @@ func (d *Dispatcher) Start(ctx context.Context) error {
 				log.Printf("message %s failed: %v", result.MessageID, result.Error)
 				continue
 			}
-			d.mu.RLock()
-			// for demo we default to HTTP adapter when none registered
-			adapter := d.adapters[ProtocolHTTP]
-			d.mu.RUnlock()
-			if adapter == nil {
-				log.Printf("no adapter for message %s", result.MessageID)
+			if result.Message == nil {
 				continue
 			}
-			ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-			if err := adapter.Deliver(ctx, &Message{ID: result.MessageID}); err != nil {
-				log.Printf("adapter delivery failed: %v", err)
+			d.mu.RLock()
+			adapter := d.adapters[result.Message.Protocol]
+			if adapter == nil {
+				adapter = d.adapters[ProtocolHTTP]
+			}
+			d.mu.RUnlock()
+			if adapter == nil {
+				log.Printf("no adapter for message %s (%s)", result.MessageID, result.Message.Protocol)
+				continue
+			}
+			deliverCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+			if err := adapter.Deliver(deliverCtx, result.Message); err != nil {
+				log.Printf("adapter delivery failed for %s: %v", result.MessageID, err)
 			}
 			cancel()
 		}

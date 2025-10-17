@@ -1,44 +1,51 @@
-# Go-based SMSC & USSD Gateway Blueprint
+# Alaris Labs UCaaS Enablement Blueprint
 
-This repository contains a GoLang blueprint for building a multitenant, high-throughput SMSC inspired by the PAiCore open-source implementation. The focus is on architectural scaffolding, concurrency patterns, and extensibility to reach 100,000 TPS per instance while supporting SMPP, SIGTRAN, HTTP/HTTPS, and USSD traffic.
+This repository captures a Go-powered reference implementation of the Alaris Labs unified communications stack. It demonstrates how the inVoice wholesale voice suite and omnichannel Messaging Solutions share a common, ultra-high-throughput core capable of 100,000 TPS for messaging while processing more than 10 billion CDRs every month. The blueprint highlights how the platform's "Acrobatic Flexibility" business model is wired into the codebase so teams can ship SaaS or on-prem deployments, price via license/MRC/installments, and mix service tiers without re-engineering the runtime.
 
-> **Important:** This is not a production-ready SMSC. Protocol servers, persistence layers, and billing engines are represented by stubs so that teams can iterate quickly while layering on organisation-specific logic.
+> **Note:** All protocol integrations are intentionally lightweight stubs. They illustrate concurrency, metadata propagation, and multi-tenant controls so product teams can plug in production-grade engines such as MongooseIM for XMPP, commercial OTT connectors, or existing billing switches.
 
-## Features Provided
+## Capabilities Spotlight
 
-- Concurrency-first processing pipeline with configurable worker pools and bounded queues.
-- Shared message model for SMPP, SIGTRAN, HTTP/HTTPS, and USSD entry points.
-- Multitenant partner repository with TPS reservation helpers and API key validation.
-- Service-provider firewall skeleton supporting allow/deny/quarantine rules with extensible match criteria.
-- Service Delivery Platform (SDP) registry and Service Creation Environment (SCE) workflow scaffolding.
-- Lightweight metrics endpoint exposing counters and latency statistics for integration with Prometheus or other collectors.
-- Graceful application bootstrap/shutdown wiring and structured logging.
+- **Omnichannel Messaging Core** – Unified ingestion pipeline for SMPP, HTTPS, XMPP, and OTT/social webhooks (WhatsApp, Instagram, Telegram, Messenger, Viber, RCS). Extensible HTTP API supports channel-aware submissions and omnichannel fallback metadata.
+- **inVoice-Grade Voice Processing** – SIGTRAN keep-alives and voice CDR batching demonstrate hooks for 25,000 CPS routing and 10B+ monthly CDR reconciliation.
+- **Acrobatic Flexibility Engine** – Deployment, payment, and service-tier options are propagated through every message so downstream workflows can adjust governance, SLAs, or commercial models per tenant.
+- **Carrier-Class Security & Governance** – Policy firewall, tenant-aware rate limiting, RBAC-friendly metadata, and workflow orchestration stubs show how Orange, China Telecom, or Viber-scale operators stay compliant.
+- **UCaaS Enablement APIs** – Service Creation Environment and Service Delivery Platform scaffolds allow customers to craft white-label campaign portals, omnichannel flows, and partner integrations without touching core code.
 
 ## Getting Started
 
-1. Install Go 1.22+
-2. Clone the repository and initialise modules:
+1. Install Go 1.22+.
+2. Fetch dependencies:
    ```bash
+   cd backend
    go mod download
    ```
-   (Requires internet access to fetch dependencies.)
-3. Run the application entry point:
+3. Launch the reference stack:
    ```bash
    go run ./cmd/smsc
    ```
-4. Send a test HTTP message:
+4. Submit an omnichannel message via HTTP (set `channel` to map to OTT/XMPP transports):
    ```bash
-   curl -X POST http://localhost:9500/api/v1/messages \
+   curl -X POST http://localhost:9500/mo \
      -H 'Content-Type: application/json' \
-     -d '{"tenant_id":"demo","source":"23324","destination":"+155555501","payload":"Hello"}'
+     -d '{
+       "id":"demo-1",
+       "tenant_id":"orange",
+       "source":"CampaignPortal",
+       "destination":"+33123456789",
+       "text":"Bonjour from the unified hub",
+       "channel":"whatsapp"
+     }'
    ```
 
-## Next Steps for Production
+The dispatcher enriches the submission with Acrobatic Flexibility metadata, runs firewall and rate-limiting, and forwards the payload to the configured omnichannel adapter for final delivery.
 
-- Integrate production-grade SMPP/SIGTRAN stacks (e.g. `github.com/fiorix/go-smpp`, `github.com/wmnsk/go-sigtran`).
-- Replace in-memory repositories with Postgres/Redis backed implementations for durability and distributed throttling.
-- Build management and partner onboarding APIs plus an operator console (React/Next.js) for the firewall and SDP.
-- Implement delivery pipelines, DLR handling, billing, and partner-specific workflows using the SCE module.
-- Add horizontal scaling via Kubernetes or Nomad with protocol-aware load balancers and distributed tracing.
+## Production Hardening Roadmap
 
-Refer to [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for a deep dive into component responsibilities and expansion paths.
+- Swap protocol stubs with carrier-grade stacks (e.g., MongooseIM XMPP clusters, Meta/Facebook/Telegram Business APIs, SIGTRAN, advanced SMPP gateways).
+- Integrate persistent storage (PostgreSQL, Redis, Kafka) for geo-redundant queuing, billing, rate plans, and historical analytics across 40+ countries.
+- Extend the Service Creation Environment with a drag-and-drop campaign builder backing the white-label Alaris Campaign Portal.
+- Implement analytics dashboards and AI-assisted routing for 100,000 TPS messaging firewalls and 5,000 msg/s per-node SMS firewall performance envelopes.
+- Connect the blueprint to the deployment artifacts in `DEPLOYMENT.md` for SaaS vs. on-prem blueprints, RBAC policies, and observability packs.
+
+For deeper technical context refer to [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and the supporting deployment/integration guides in this repository.

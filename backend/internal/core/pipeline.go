@@ -73,11 +73,15 @@ func (p *Pipeline) Start(ctx context.Context) {
 						updated, err = handler.Handle(ctx, updated)
 						if err != nil {
 							log.Printf("handler %s failed: %v", handler.Name(), err)
-							p.results <- DeliveryResult{MessageID: msg.ID, Status: "failed", Error: err, Latency: time.Since(start)}
+							p.results <- DeliveryResult{MessageID: msg.ID, Status: "failed", Error: err, Latency: time.Since(start), Message: msg}
+							goto next
+						}
+						if updated == nil {
+							p.results <- DeliveryResult{MessageID: msg.ID, Status: "dropped", Latency: time.Since(start), Message: msg}
 							goto next
 						}
 					}
-					p.results <- DeliveryResult{MessageID: msg.ID, Status: "delivered", Latency: time.Since(start)}
+					p.results <- DeliveryResult{MessageID: msg.ID, Status: "delivered", Latency: time.Since(start), Message: updated}
 				next:
 				}
 			}

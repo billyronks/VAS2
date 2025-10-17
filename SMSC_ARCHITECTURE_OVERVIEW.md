@@ -1,51 +1,43 @@
-# Next-Generation SMSC / USSD Gateway Architecture
+# Unified Communications & inVoice Architecture Overview
 
-This repository packages a Go-based backend and React frontend that reimplements the PAiCore SMSC feature set with a focus on extreme concurrency, multitenancy, and integrated security. The design targets **100,000 TPS** per instance while remaining horizontally scalable.
+This repository packages a Go backend and React frontend that modernise the Alaris Labs platform: a UCaaS enablement hub fusing 100,000 TPS messaging with the inVoice wholesale voice suite (10B+ CDRs/month). The design reflects Alaris Labs' Acrobatic Flexibility ethos—deployment, payment, and service tiers can be tuned per tenant without rewriting the runtime.
 
 ## Core Components
 
 | Layer | Description |
 |-------|-------------|
-| **Ingress Connectors** | Protocol adapters for SMPP, HTTP/HTTPS, SIGTRAN, and USSD. They normalize traffic into the internal message format and feed the worker pipeline. |
-| **Concurrency Pipeline** | Lock-free queue with configurable worker pool (default 512 workers, 131K queue depth). Stages are chainable handlers (firewall, rate-limit, SCE, SDP). |
-| **SMSC Firewall** | Rule engine with block/allow/flag actions, tenant scoping, content filters, anomaly detection hooks, and observability counters. |
-| **Service Creation Environment (SCE)** | Template-driven service onboarding for partners. Supports sandbox TTLs and per-tenant deployments. |
-| **Service Delivery Platform (SDP)** | Workflow orchestrator layering charging, billing, notification, and campaign logic onto approved messages. |
-| **Delivery Adapters** | Pluggable egress connectors (HTTP stub provided) for interworking with downstream SMSCs and partner callbacks. |
-| **Operator Portal** | React dashboard offering throughput, firewall, and tenant insights. |
+| **Omnichannel Ingress** | Connectors for SMPP, HTTP/S, XMPP, and OTT/social channels (WhatsApp, Instagram, Telegram, Messenger, Viber, RCS) normalize traffic into a shared message model. |
+| **Flex-Aware Pipeline** | Lock-free worker pool with firewall, tenant rate limiting, and Flex Profiler metadata enrichment. Sized for 100K TPS bursts with bounded queues. |
+| **Voice Processing Mesh** | SIGTRAN heartbeat listener and voice CDR ingestion channel model the inVoice Billing/LCR/MNP stack that handles 25K CPS and 10B+ monthly CDRs. |
+| **SMSC/UC Firewall** | Policy engine capable of blocking/flagging SMS, OTT, and XMPP traffic with content, geo, and margin-based filters. |
+| **Service Creation Environment** | Template-driven onboarding for omnichannel campaigns and bespoke voice workflows. |
+| **Service Delivery Platform** | Workflow orchestrator that executes omnichannel fallback, revenue assurance, and partner callbacks. |
+| **Operator Portal** | React dashboard visualising throughput, firewall posture, voice KPIs, and flexibility modes for Tier-1 operators. |
 
-## Multitenancy & Partner Enablement
+## Multitenancy & Flexibility
 
-- Tenant metadata is enforced in the rate limiter and firewall stages.
-- Provisioning API endpoints are planned for partner onboarding, API key generation, and per-tenant routing.
-- SCE templates allow partners to roll out services (SMS, USSD, notifications) without engineering involvement.
+- Tenant metadata flows through the rate limiter, firewall, and Flex Profiler to honour service tiers and commercial models.
+- White-label partners can launch omnichannel campaigns or voice services via SCE templates without touching core code.
+- OTT and XMPP connectors are ready to integrate with carrier-grade engines (MongooseIM, Meta/Telegram/Viber APIs) for true UCaaS experiences.
 
-## High-Performance Strategies
+## Performance Strategies
 
-1. **Worker Pools** – 512 Go routines with backpressure to sustain 100k TPS.
-2. **Batch Capabilities** – Pipeline allows batch handlers for SIGTRAN or SMPP batching.
-3. **Cache Layers** – Redis cluster configuration ready for routing and firewall caches.
-4. **Observability** – Hooks for Prometheus and Jaeger; TPS counter utility for dashboards.
-5. **Extensibility** – Add Kafka/NATS for distributed queueing, integrate eBPF-based packet inspection for SIGTRAN.
+1. **Pipeline Concurrency** – 512 workers (configurable) and batched handlers sustain the advertised 100K TPS per instance.
+2. **Geo-Redundant Voice** – Voice connector stubs highlight active-active deployments with metadata prepared for revenue assurance.
+3. **Observability Hooks** – Structured logging, placeholder metrics, and metadata for dashboards ensure real-time Tier-1 visibility.
+4. **Data Layer Options** – Config scaffolds Redis/PostgreSQL/Kafka backing stores for shared throttles, billing, and analytics.
 
-## SDP Integration Suggestions
+## SDP & Campaign Enablement
 
-- Deploy the SDP orchestrator as a microservice exposing workflow APIs; integrate with billing (OCS), campaign management, and subscriber databases.
-- Use message metadata to embed workflow context so downstream connectors can charge or personalize content.
-- Align with TM Forum APIs for partner-facing provisioning and lifecycle management.
+- Use the SDP orchestrator to model omnichannel fallback (e.g., WhatsApp→SMS) and connect to partner billing or CRM systems.
+- Extend SCE templates with drag-and-drop builders for the Alaris Campaign Portal or partner portals.
+- Feed Flex metadata into UI themes and rate-card logic to surface deployment/payment tiers to reseller hierarchies.
 
-## SMSC Firewall Highlights
+## Roadmap
 
-- **Content Filtering** – Use `firewall.PolicyEngine` to inspect payloads, plug advanced ML/NLP classifiers.
-- **Rate Enforcement** – `security.RateLimiter` ensures per-tenant TPS budgets.
-- **Geo-Fencing & Signatures** – Extend rule metadata to incorporate IP geolocation and signature validation for HTTP integrations.
-- **Integration** – Expose REST/WebSocket endpoints to the frontend for real-time monitoring and control.
+1. Integrate production protocol stacks (MongooseIM, OTT APIs, carrier voice switches) and certify against Tier-1 SLAs.
+2. Back the Flex Profiler with configuration services so each tenant advertises bespoke commercial terms.
+3. Attach AI/ML scoring to the firewall for 5,000 msg/s per-node SMS Firewall performance.
+4. Publish Kubernetes/Terraform artefacts that cover SaaS, on-prem, and hybrid deployment modes across 40+ countries.
 
-## Next Steps
-
-1. Flesh out SMPP & SIGTRAN connectors with production libraries and failover logic.
-2. Connect PostgreSQL/Redis for persistence and distributed coordination.
-3. Build management APIs for tenant provisioning, rule management, and reporting.
-4. Harden the deployment with Docker/Kubernetes manifests, TLS, and secrets rotation.
-5. Add automated performance test harness (e.g., Locust, k6) to validate the 100k TPS goal.
-
+This blueprint demonstrates how Alaris Labs' dual ecosystems—Messaging Solutions and inVoice—coexist in a single, flexible platform that enables customers to compete as UCaaS providers.

@@ -1,43 +1,34 @@
-# High-Level Architecture for the Go-based SMSC & USSD Gateway
+# Alaris Labs Unified Communications Architecture
 
-This repository provides a reference implementation and blueprint for migrating the PAiCore SMSC into a highly concurrent GoLang architecture capable of scaling towards 100,000 TPS per instance. The artefacts focus on component boundaries, concurrency models, and multitenant readiness rather than providing a production-ready drop-in replacement.
+This document complements the Go blueprint by mapping the Alaris Labs product strategy to concrete runtime components. The platform fuses the inVoice wholesale voice suite with the omnichannel Messaging Solutions portfolio to deliver a UCaaS enablement layer that already serves Tier-1 MNOs and global OTT partners.
 
-## Core Components
+## Core Domains
 
-- **Gateway Protocol Servers** – Entry points for SMPP, HTTP/HTTPS REST, SIGTRAN, and the integrated USSD gateway. Each server normalises inbound traffic to a shared `pipeline.Message` representation before handing off to the core engine.
-- **Pipeline Engine** – A lock-free, batched worker pool that absorbs bursts via a bounded channel. Workers apply firewall validation, persist submissions, and trigger downstream delivery logic (stubbed in this blueprint).
-- **Storage Layer** – Wraps partner and message repositories. In-memory stores allow rapid prototyping; hooks are provided to integrate Postgres/Redis or other backends for persistence and distributed rate limiting.
-- **Multitenant Controls** – Partner repository tracks API keys, protocol entitlements, and TPS allocations. Reserve/release helpers illustrate how tenancy isolation and throttling can be enforced.
-- **Firewall Engine** – Service-provider firewall with rule matching across tenant, source, destination, content keywords, and protocol. Designed for hot reloading and future expansion (geo, regex, ML scoring, etc.).
-- **Service Delivery Platform (SDP)** – `internal/sdp` sketches a service registry so partners can register downstream services (HTTP callbacks, SMPP binds, USSD menus).
-- **Service Creation Environment (SCE)** – `internal/sce` provides a workflow scaffold for drag-and-drop logic. Blueprints demonstrate how to execute workflows in-line with message processing.
-- **Observability** – Lightweight `/metrics` endpoint with text counters and latency averages that can be scraped by Prometheus, VictoriaMetrics, or proprietary collectors.
-- **Application Wiring** – `internal/app` orchestrates startup/shutdown, manages lifecycle for all concurrent services, and emits structured logs.
+- **Omnichannel Ingress Fabric** – SMPP, HTTP/S REST, XMPP (via MongooseIM-class clusters), and OTT/social connectors (WhatsApp, Instagram, Telegram, Messenger, Viber, RCS) normalize inbound traffic into a common `core.Message` representation. HTTP submissions may declare `channel` to route directly to the right protocol adapter.
+- **Hyper-Scale Pipeline** – Lock-free worker pool sized for 100,000 TPS with metadata propagation. Firewall, tenant TPS enforcement, and the Flex Profiler handler enrich every message with Acrobatic Flexibility context (deployment modes, payment models, service tiers).
+- **Voice Interconnect Mesh** – SIGTRAN heartbeat monitoring plus Voice CDR batching illustrates the hooks for 25,000 CPS routing and 10B+ monthly CDR consolidation that underpin Alaris inVoice (Billing, LCR, MNP).
+- **Service Delivery Platform (SDP)** – Workflow orchestrator captures omnichannel and voice lifecycles, enabling geo-redundancy, fallback logic, and partner callbacks through REST/gRPC extensions.
+- **Service Creation Environment (SCE)** – Template registry and deployment runtime for white-label campaign experiences. The reference templates demonstrate omnichannel campaign routing and voice CDR post-processing.
+- **Observability & Governance** – Structured logging, placeholder Prometheus endpoints, RBAC-ready metadata, firewall policy engine, and rate limiter provide the foundation for GDPR-compliant operations and carrier-grade audits.
 
-## Scalability Considerations
+## Data & Control Flows
 
-- The pipeline worker pool defaults to 4096 goroutines and a 500k message buffer. This can be tuned alongside autoscaling policies.
-- Horizontal scale is achieved by running multiple instances behind protocol-aware load balancers, with Redis/Postgres providing shared state.
-- SIGTRAN and SMPP stubs emit heartbeat logs; production deployments would replace these stubs with full protocol stacks such as `go-sigtran` and `go-smpp`.
+1. **Ingress** – Protocol connectors push normalized messages into the pipeline. OTT connectors simulate webhook fan-in, while the Voice CDR connector emits batch telemetry suitable for revenue assurance.
+2. **Policy & Flexibility Pass** – Firewall rules block/flag malicious traffic, rate limiter enforces tenant TPS ceilings, and the Flex Profiler injects commercial/deployment context used by downstream billing and UI tiers.
+3. **Workflow Enrichment** – SCE identifies tenant templates (e.g., “Omnichannel Campaign”), while the SDP attaches workflow metadata (`workflow`, `steps`) for analytics and orchestration.
+4. **Delivery** – Dispatcher fans out to protocol-specific adapters. The sample uses HTTP adapters for all channels, but production systems wire them to OTT Business APIs, XMPP engines, or wholesale voice switches.
 
-## Extending the Blueprint
+## Scaling Blueprint
 
-1. **Protocol Stacks** – Integrate mature SMPP/SIGTRAN libraries, implement session management, and route MO/MT flows via the pipeline engine.
-2. **Persistence** – Swap in Postgres/Redis repositories with connection pooling and optimistic throttling counters.
-3. **Firewall Console** – Build a React/Next.js frontend consuming REST management APIs to manage firewall rules, partner onboarding, and analytics.
-4. **Workflow Runtime** – Persist SCE workflows, execute decision trees, and emit events to the SDP registry for partner hooks.
-5. **Delivery Subsystems** – Add asynchronous delivery workers for outbound traffic, DLR handling, retry policies, and load-balanced gateway selection.
+- Deploy dedicated connector pools per region to achieve 100,000 TPS. Redis/Kafka backbones enable elastic scaling and cross-site redundancy.
+- Partition voice CDR ingestion by geography and leverage multi-threaded billing processors to keep pace with 10B+ monthly records.
+- Extend Flex Profiler to read tenant-specific commercial models from a configuration store, enabling dynamic SLA enforcement and portal personalization.
+- Integrate analytics dashboards (React/Next.js) with the metrics emitted by the dispatcher, firewall, and workflow engines for real-time Tier-1 visibility.
 
-## SDP Integration Strategy
+## Integration Notes
 
-- Expose REST and gRPC interfaces from the SDP module for partners to register services, subscribe to events, and push/receive content.
-- Use the SCE to author partner-specific workflows that call into the SDP for application logic (billing, content gating, MO routing).
-- Implement tenant-specific sandboxes within the SDP to isolate partner resources, combined with per-tenant metrics for billing/reporting.
+- **XMPP**: Replace the stub with carrier-grade MongooseIM clusters, using the blueprint’s metadata propagation to expose presence and routing decisions to the Campaign Portal.
+- **OTT**: Bind to Meta, Telegram, Viber, and Google Jibe Business APIs. The dispatcher already routes by protocol, enabling omnichannel fallback and retrial logic.
+- **Voice**: Plug the Voice CDR connector into the inVoice Billing/LCR/MNP modules; the metadata is prepared for exchange-rate updates, post-factum recalculations, and geo-redundant reconciliation.
 
-## Firewall Integration Guidance
-
-- Deploy firewall policies via management APIs and store them in a replicated data store (e.g. PostgreSQL with LISTEN/NOTIFY or etcd).
-- Extend `MatchCriteria` to support regex, prefix, geo-IP, time windows, content scoring, and anomaly detectors.
-- Provide realtime dashboards (React frontend) for operators to monitor rule hits, quarantined traffic, and drill into tenant activity.
-
-This blueprint accelerates the migration to a Go-based SMSC with concurrency, tenancy, and firewall scaffolding already in place, enabling focused investment on protocol depth and operational tooling.
+This architecture demonstrates how Alaris Labs operationalizes its UCaaS enabler strategy: extreme scale, elastic commercial models, and white-label programmability from the same core runtime.

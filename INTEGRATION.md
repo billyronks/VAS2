@@ -1,6 +1,6 @@
-# SMSC Integration Guide
+# UCaaS Integration Guide
 
-This guide explains how to integrate the SMSC Firewall with your existing SMSC/USSD Gateway.
+This guide explains how to integrate the SMSC Firewall with your existing Unified Communications Hub.
 
 ## Integration Architecture
 
@@ -212,19 +212,19 @@ func (h *SMSHandler) SendSMS(c *gin.Context) {
 }
 ```
 
-#### 3. In the USSD Gateway
+#### 3. In the Omnichannel Connector (XMPP/OTT)
 
 ```go
-// In your ussd_gateway.go
-func (ug *USSDGateway) handleUSSDRequest(sessionID, msisdn, input string) string {
-    // Check firewall for USSD traffic
-    allowed := checkFirewall(msisdn, ug.shortcode, input)
+// In your omnichannel_connector.go
+func (oc *OmnichannelConnector) handleWebhook(evt WebhookEvent) error {
+    allowed, reason := checkFirewall(evt.Sender, evt.Recipient, evt.Payload)
     if !allowed {
-        return "Service temporarily unavailable"
+        oc.logger.Warnw("blocked", "channel", evt.Channel, "sender", evt.Sender, "reason", reason)
+        return fmt.Errorf("blocked by firewall: %s", reason)
     }
-    
-    // Continue with USSD menu processing
-    return ug.processMenu(sessionID, input)
+
+    // Continue with omnichannel routing and fallback logic
+    return oc.route(evt)
 }
 ```
 

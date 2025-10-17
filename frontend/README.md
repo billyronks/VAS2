@@ -1,6 +1,6 @@
-# SMSC Control Center Frontend
+# UCaaS Command Center Frontend
 
-This lightweight React single-page application provides an operator dashboard for the high-throughput SMSC/USSD gateway. It visualizes key KPIs, firewall rules, and partner onboarding metrics, and is designed to integrate with the backend APIs exposed by the Go services.
+This React single-page application sketches the operator cockpit for the Alaris Labs unified communications platform. It surfaces omnichannel messaging, inVoice voice analytics, and firewall intelligence that power Tier-1 customer deployments.
 
 ## Getting Started
 
@@ -10,13 +10,12 @@ npm install
 npm run dev
 ```
 
-The dev server runs on http://localhost:3000 and proxies `/api` calls to the backend management API.
+Visit http://localhost:3000 to explore the mocked dashboards. Wire the data providers in `src/App.tsx` to the backend observability APIs once available.
 
 ## Screens
 
-- **Throughput Monitor** – Live TPS, queue depth, and health indicators.
-- **Firewall Insights** – Policy summary, quick rule creation, and anomaly counts.
-- **Tenant Overview** – Partner management highlights and service status.
+- **Omnichannel Throughput** – Real-time TPS across SMPP, XMPP, WhatsApp, Instagram, Telegram, Messenger, Viber, and RCS connectors.
+- **Firewall & Compliance** – Policy overview with quick authoring for content, geo, and commercial guardrails.
+- **Voice & Flexibility Metrics** – inVoice CDR velocity, geo-redundancy status, and Acrobatic Flexibility mode highlights (deployment, payment, service tiers).
 
-Extend the mock data fetchers in `src/App.tsx` to connect to the backend metrics and rule APIs when available.
-
+The layout is intentionally minimal to accelerate integration with bespoke customer portals or the white-label Alaris Campaign Portal.

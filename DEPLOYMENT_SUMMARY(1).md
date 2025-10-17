@@ -1,4 +1,6 @@
-# SMSC Firewall System - Complete Deployment Package
+# UCaaS Firewall System - Complete Deployment Package
+
+> **Scope Update:** This mirrored summary also targets the Alaris Labs Unified Communications Hub, covering inVoice voice workloads, omnichannel messaging, and Acrobatic Flexibility deployment/payment modes.
 
 ## 📦 Package Contents
 
@@ -14,7 +16,7 @@ Your complete SMSC Firewall system is ready! This package includes:
 
 ### Documentation
 - ✅ Complete API Documentation
-- ✅ Integration Guide for SMSC/USSD Gateway
+- ✅ Integration Guide for Unified Communications Hub
 - ✅ Production Deployment Guide
 - ✅ Quick Start Guide
 - ✅ Security Best Practices
@@ -74,7 +76,7 @@ Incoming Message
     │
     ├─► Blacklist Check (block if blacklisted)
     │
-    ├─► Protocol Validation (SMPP/HTTP/USSD)
+    ├─► Protocol Validation (SMPP/HTTP/XMPP/OTT)
     │
     ├─► Content Validation (format, length, encoding)
     │
@@ -157,7 +159,7 @@ Incoming Message
 
 ---
 
-## 🔌 Integration with Your SMSC/USSD Gateway
+## 🔌 Integration with Your Unified Communications Hub
 
 ### Integration Flow
 ```
