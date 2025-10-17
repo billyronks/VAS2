@@ -1,0 +1,58 @@
+global:
+  imageRegistry: ghcr.io/project-catalyst
+  imagePullPolicy: IfNotPresent
+  kafkaBrokers: kafka:9092
+  jwtIssuer: catalyst-idp
+  allowedAudiences: "console,automation"
+
+sdpCore:
+  image: sdp-core:latest
+  replicas: 2
+  service:
+    type: ClusterIP
+    httpPort: 8080
+    grpcPort: 9090
+    metricsPort: 9100
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: 500m
+      memory: 1Gi
+
+umhCore:
+  image: umh-core:latest
+  replicas: 3
+  service:
+    type: ClusterIP
+    httpPort: 8081
+    grpcPort: 9091
+    metricsPort: 9101
+
+firewall:
+  image: firewall-service:latest
+  replicas: 2
+  service:
+    type: ClusterIP
+    httpPort: 8082
+    grpcPort: 9092
+    metricsPort: 9102
+
+interactive:
+  image: interactive-gateway:latest
+  replicas: 2
+  service:
+    type: ClusterIP
+    httpPort: 8083
+    grpcPort: 9093
+    metricsPort: 9103
+
+compliance:
+  image: compliance-service:latest
+  replicas: 2
+  service:
+    type: ClusterIP
+    httpPort: 8084
+    grpcPort: 9094
+    metricsPort: 9104

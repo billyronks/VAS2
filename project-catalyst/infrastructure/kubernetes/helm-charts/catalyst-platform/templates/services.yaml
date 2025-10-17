@@ -1,0 +1,24 @@
+{{- range $name, $svc := dict "sdp-core" .Values.sdpCore "umh-core" .Values.umhCore "firewall-service" .Values.firewall "interactive-gateway" .Values.interactive "compliance-service" .Values.compliance }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    app.kubernetes.io/name: {{ $name }}
+    app.kubernetes.io/part-of: catalyst-platform
+spec:
+  type: {{ $svc.service.type }}
+  selector:
+    app.kubernetes.io/name: {{ $name }}
+  ports:
+    - name: http
+      port: {{ $svc.service.httpPort }}
+      targetPort: http
+    - name: grpc
+      port: {{ $svc.service.grpcPort }}
+      targetPort: grpc
+    - name: metrics
+      port: {{ $svc.service.metricsPort }}
+      targetPort: metrics
+{{- end }}

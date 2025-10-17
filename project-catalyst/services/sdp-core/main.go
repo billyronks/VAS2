@@ -1,0 +1,324 @@
+package main
+
+import (
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"os"
+	"os/signal"
+	"strconv"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/google/uuid"
+	"google.golang.org/grpc"
+	"google.golang.org/protobuf/types/known/emptypb"
+	"google.golang.org/protobuf/types/known/structpb"
+
+	"github.com/project-catalyst/pkg/auth"
+	"github.com/project-catalyst/pkg/config"
+	"github.com/project-catalyst/pkg/logging"
+	"github.com/project-catalyst/pkg/messaging"
+	"github.com/project-catalyst/pkg/observability"
+	"github.com/project-catalyst/pkg/server"
+)
+
+type tenant struct {
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	Region    string    `json:"region"`
+	Status    string    `json:"status"`
+	CreatedAt time.Time `json:"createdAt"`
+	Sandbox   bool      `json:"sandboxEnabled"`
+}
+
+type workflow struct {
+	Name    string                 `json:"name"`
+	Version string                 `json:"version"`
+	Graph   map[string]interface{} `json:"graph"`
+}
+
+type state struct {
+	sync.RWMutex
+	tenants   map[string]tenant
+	workflows map[string][]workflow
+}
+
+func newState() *state {
+	return &state{
+		tenants:   make(map[string]tenant),
+		workflows: make(map[string][]workflow),
+	}
+}
+
+func (s *state) listTenants() []tenant {
+	s.RLock()
+	defer s.RUnlock()
+	result := make([]tenant, 0, len(s.tenants))
+	for _, t := range s.tenants {
+		result = append(result, t)
+	}
+	return result
+}
+
+func (s *state) addTenant(t tenant) {
+	s.Lock()
+	defer s.Unlock()
+	s.tenants[t.ID] = t
+}
+
+func (s *state) addWorkflow(id string, wf workflow) error {
+	s.Lock()
+	defer s.Unlock()
+	if _, ok := s.tenants[id]; !ok {
+		return errors.New("tenant not found")
+	}
+	s.workflows[id] = append(s.workflows[id], wf)
+	return nil
+}
+
+func main() {
+	cfg, err := config.FromEnv("SDP_")
+	if err != nil {
+		panic(err)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	logger := logging.NewLogger(cfg.ServiceName)
+
+	secret := os.Getenv("SDP_JWT_SECRET")
+	authValidator := auth.Validator{
+		Issuer:    cfg.JWTIssuer,
+		Audiences: cfg.AllowedAudiences,
+		Secret:    []byte(secret),
+	}
+
+	state := newState()
+	producer := messaging.NewProducer(cfg.KafkaBrokers, "vas.orchestration", cfg.ServiceName)
+	defer producer.Close()
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	})
+	mux.Handle("/api/v1/tenants", authValidator.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			respondJSON(w, state.listTenants())
+		case http.MethodPost:
+			var payload struct {
+				Name           string `json:"name"`
+				Region         string `json:"region"`
+				SandboxEnabled bool   `json:"sandboxEnabled"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+				http.Error(w, "invalid payload", http.StatusBadRequest)
+				return
+			}
+			id := uuid.NewString()
+			tenant := tenant{
+				ID:        id,
+				Name:      payload.Name,
+				Region:    payload.Region,
+				Sandbox:   payload.SandboxEnabled,
+				Status:    "active",
+				CreatedAt: time.Now().UTC(),
+			}
+			state.addTenant(tenant)
+			_ = producer.Publish(r.Context(), []byte("tenant"), []byte(id))
+			respondWithStatus(w, tenant, http.StatusCreated)
+		default:
+			http.NotFound(w, r)
+		}
+	})))
+
+	mux.Handle("/api/v1/tenants/", authValidator.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.NotFound(w, r)
+			return
+		}
+		parts := splitPath(r.URL.Path)
+		if len(parts) != 4 || parts[3] != "workflows" {
+			http.NotFound(w, r)
+			return
+		}
+		tenantID := parts[2]
+		var wf workflow
+		if err := json.NewDecoder(r.Body).Decode(&wf); err != nil {
+			http.Error(w, "invalid payload", http.StatusBadRequest)
+			return
+		}
+		if wf.Name == "" {
+			http.Error(w, "name required", http.StatusBadRequest)
+			return
+		}
+		if err := state.addWorkflow(tenantID, wf); err != nil {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+		respondWithStatus(w, map[string]string{"status": "accepted"}, http.StatusAccepted)
+	})))
+
+	tlsConfig := loadTLSConfig(cfg)
+	httpServer := server.NewHTTPServer(mux, addrFromPort(cfg.HTTPPort), tlsConfig)
+
+	grpcServer, err := server.NewGRPCServer(addrFromPort(cfg.GRPCPort), tlsConfig)
+	if err != nil {
+		logger.Error("failed to init grpc server", "error", err)
+		return
+	}
+	orchSvc := &orchestrationService{state: state}
+	grpcServer.Server.RegisterService(&orchestrationServiceDesc, orchSvc)
+
+	metrics := observability.NewMetricsServer()
+
+	group := &sync.WaitGroup{}
+	group.Add(3)
+	go func() {
+		defer group.Done()
+		if err := httpServer.Start(ctx, logger); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			logger.Error("http server error", "error", err)
+		}
+	}()
+
+	go func() {
+		defer group.Done()
+		if err := grpcServer.Start(ctx, logger); err != nil {
+			logger.Error("grpc server error", "error", err)
+		}
+	}()
+
+	go func() {
+		defer group.Done()
+		metricsAddr := addrFromPort(cfg.MetricsPort)
+		logger.Info("metrics server listening", "addr", metricsAddr)
+		if err := metrics.Serve(ctx, metricsAddr); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			logger.Error("metrics server error", "error", err)
+		}
+	}()
+
+	group.Wait()
+	logger.Info("shutdown complete")
+}
+
+func loadTLSConfig(cfg config.ServiceConfig) *tls.Config {
+	if cfg.TLSCertPath == "" || cfg.TLSKeyPath == "" {
+		return nil
+	}
+	cert, err := tls.LoadX509KeyPair(cfg.TLSCertPath, cfg.TLSKeyPath)
+	if err != nil {
+		panic(err)
+	}
+	return &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13}
+}
+
+func addrFromPort(port int) string {
+	return ":" + strconv.Itoa(port)
+}
+
+func respondJSON(w http.ResponseWriter, payload interface{}) {
+	respondWithStatus(w, payload, http.StatusOK)
+}
+
+func respondWithStatus(w http.ResponseWriter, payload interface{}, status int) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func splitPath(path string) []string {
+	parts := []string{}
+	start := 0
+	for i := 0; i < len(path); i++ {
+		if path[i] == '/' {
+			if i > start {
+				parts = append(parts, path[start:i])
+			}
+			start = i + 1
+		}
+	}
+	if start < len(path) {
+		parts = append(parts, path[start:])
+	}
+	return parts
+}
+
+type orchestrationService struct {
+	state *state
+}
+
+func (s *orchestrationService) ListTenants(ctx context.Context, _ *emptypb.Empty) (*structpb.Struct, error) {
+	tenants := s.state.listTenants()
+	data := make([]interface{}, 0, len(tenants))
+	for _, t := range tenants {
+		data = append(data, map[string]interface{}{
+			"id":        t.ID,
+			"name":      t.Name,
+			"region":    t.Region,
+			"status":    t.Status,
+			"sandbox":   t.Sandbox,
+			"createdAt": t.CreatedAt.Format(time.RFC3339),
+		})
+	}
+	return structpb.NewStruct(map[string]interface{}{"tenants": data})
+}
+
+func (s *orchestrationService) DeployWorkflow(ctx context.Context, payload *structpb.Struct) (*structpb.Struct, error) {
+	name := payload.GetFields()["name"].GetStringValue()
+	version := payload.GetFields()["version"].GetStringValue()
+	tenantID := payload.GetFields()["tenantId"].GetStringValue()
+	wf := workflow{Name: name, Version: version, Graph: map[string]interface{}{"definition": payload.AsMap()}}
+	if err := s.state.addWorkflow(tenantID, wf); err != nil {
+		return nil, err
+	}
+	return structpb.NewStruct(map[string]interface{}{"status": "accepted"})
+}
+
+var orchestrationServiceDesc = grpc.ServiceDesc{
+	ServiceName: "vas.sdp.v1.OrchestrationService",
+	HandlerType: (*orchestrationService)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "ListTenants",
+			Handler: func(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+				in := new(emptypb.Empty)
+				if err := dec(in); err != nil {
+					return nil, err
+				}
+				if interceptor == nil {
+					return srv.(*orchestrationService).ListTenants(ctx, in)
+				}
+				info := &grpc.UnaryServerInfo{Server: srv, FullMethod: "/vas.sdp.v1.OrchestrationService/ListTenants"}
+				handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+					return srv.(*orchestrationService).ListTenants(ctx, req.(*emptypb.Empty))
+				}
+				return interceptor(ctx, in, info, handler)
+			},
+		},
+		{
+			MethodName: "DeployWorkflow",
+			Handler: func(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+				in := new(structpb.Struct)
+				if err := dec(in); err != nil {
+					return nil, err
+				}
+				if interceptor == nil {
+					return srv.(*orchestrationService).DeployWorkflow(ctx, in)
+				}
+				info := &grpc.UnaryServerInfo{Server: srv, FullMethod: "/vas.sdp.v1.OrchestrationService/DeployWorkflow"}
+				handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+					return srv.(*orchestrationService).DeployWorkflow(ctx, req.(*structpb.Struct))
+				}
+				return interceptor(ctx, in, info, handler)
+			},
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "orchestration.proto",
+}

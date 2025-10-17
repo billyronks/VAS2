@@ -1,0 +1,62 @@
+body {
+  font-family: 'Inter', system-ui, sans-serif;
+  margin: 0;
+  background: #0f172a;
+  color: #f8fafc;
+}
+
+.app-shell {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  min-height: 100vh;
+}
+
+.palette {
+  background: rgba(30, 41, 59, 0.9);
+  padding: 24px;
+  display: grid;
+  gap: 12px;
+}
+
+.canvas {
+  padding: 32px;
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.9), rgba(30, 64, 175, 0.7));
+}
+
+.node-card {
+  background: rgba(15, 23, 42, 0.8);
+  border-radius: 12px;
+  padding: 16px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.node-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+}
+
+.flow-editor {
+  background: rgba(15, 23, 42, 0.7);
+  border-radius: 12px;
+  padding: 24px;
+  min-height: 420px;
+  border: 1px dashed rgba(148, 163, 184, 0.3);
+}
+
+.flow-editor h2 {
+  margin-top: 0;
+}
+
+.flow-stats {
+  display: flex;
+  gap: 16px;
+  margin-top: 24px;
+}
+
+.flow-stats div {
+  background: rgba(15, 23, 42, 0.8);
+  border-radius: 10px;
+  padding: 16px;
+  flex: 1;
+}
