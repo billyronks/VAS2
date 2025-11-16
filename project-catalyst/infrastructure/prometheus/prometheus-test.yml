@@ -1,0 +1,68 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    environment: 'test'
+    cluster: 'catalyst-test'
+
+scrape_configs:
+  # SDP Core
+  - job_name: 'sdp-core'
+    static_configs:
+      - targets: ['sdp-core:9100']
+        labels:
+          service: 'sdp-core'
+          team: 'platform'
+
+  # UMH Core
+  - job_name: 'umh-core'
+    static_configs:
+      - targets: ['umh-core:9101']
+        labels:
+          service: 'umh-core'
+          team: 'messaging'
+
+  # Firewall Service
+  - job_name: 'firewall-service'
+    static_configs:
+      - targets: ['firewall-service:9102']
+        labels:
+          service: 'firewall-service'
+          team: 'security'
+
+  # Interactive Gateway
+  - job_name: 'interactive-gateway'
+    static_configs:
+      - targets: ['interactive-gateway:9103']
+        labels:
+          service: 'interactive-gateway'
+          team: 'platform'
+
+  # Compliance Service
+  - job_name: 'compliance-service'
+    static_configs:
+      - targets: ['compliance-service:9104']
+        labels:
+          service: 'compliance-service'
+          team: 'compliance'
+
+  # PostgreSQL Exporter (optional)
+  - job_name: 'postgres'
+    static_configs:
+      - targets: ['postgres:9187']
+        labels:
+          service: 'postgres'
+
+  # Redis Exporter (optional)
+  - job_name: 'redis'
+    static_configs:
+      - targets: ['redis:9121']
+        labels:
+          service: 'redis'
+
+  # Kafka Exporter (optional)
+  - job_name: 'kafka'
+    static_configs:
+      - targets: ['kafka:9308']
+        labels:
+          service: 'kafka'

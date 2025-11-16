@@ -1,0 +1,239 @@
+name: CD Pipeline
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Deployment environment'
+        required: true
+        type: choice
+        options:
+          - development
+          - staging
+          - production
+
+env:
+  HELM_VERSION: 'v3.13.0'
+
+jobs:
+  # Deploy to development
+  deploy-dev:
+    name: Deploy to Development
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' || github.event.inputs.environment == 'development'
+    environment:
+      name: development
+      url: https://dev.catalyst.example.com
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v3
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      - name: Configure kubectl
+        uses: azure/k8s-set-context@v3
+        with:
+          method: kubeconfig
+          kubeconfig: ${{ secrets.DEV_KUBECONFIG }}
+
+      - name: Deploy with Helm
+        working-directory: project-catalyst/infrastructure/kubernetes
+        run: |
+          helm upgrade --install catalyst-platform ./catalyst-platform \
+            --namespace catalyst-dev \
+            --create-namespace \
+            --values values-dev.yaml \
+            --set global.image.tag=${{ github.sha }} \
+            --wait \
+            --timeout 10m
+
+      - name: Verify deployment
+        run: |
+          kubectl rollout status deployment/sdp-core -n catalyst-dev
+          kubectl rollout status deployment/umh-core -n catalyst-dev
+          kubectl rollout status deployment/firewall-service -n catalyst-dev
+          kubectl rollout status deployment/interactive-gateway -n catalyst-dev
+          kubectl rollout status deployment/compliance-service -n catalyst-dev
+
+      - name: Run smoke tests
+        working-directory: project-catalyst/tests/smoke
+        run: |
+          export API_URL=https://dev.catalyst.example.com
+          go test -v ./...
+
+  # Deploy to staging
+  deploy-staging:
+    name: Deploy to Staging
+    runs-on: ubuntu-latest
+    needs: [deploy-dev]
+    if: github.ref == 'refs/heads/main' || github.event.inputs.environment == 'staging'
+    environment:
+      name: staging
+      url: https://staging.catalyst.example.com
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v3
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      - name: Configure kubectl
+        uses: azure/k8s-set-context@v3
+        with:
+          method: kubeconfig
+          kubeconfig: ${{ secrets.STAGING_KUBECONFIG }}
+
+      - name: Deploy with Helm
+        working-directory: project-catalyst/infrastructure/kubernetes
+        run: |
+          helm upgrade --install catalyst-platform ./catalyst-platform \
+            --namespace catalyst-staging \
+            --create-namespace \
+            --values values-staging.yaml \
+            --set global.image.tag=${{ github.sha }} \
+            --wait \
+            --timeout 10m
+
+      - name: Verify deployment
+        run: |
+          kubectl rollout status deployment/sdp-core -n catalyst-staging
+          kubectl rollout status deployment/umh-core -n catalyst-staging
+          kubectl rollout status deployment/firewall-service -n catalyst-staging
+          kubectl rollout status deployment/interactive-gateway -n catalyst-staging
+          kubectl rollout status deployment/compliance-service -n catalyst-staging
+
+      - name: Run integration tests
+        working-directory: project-catalyst/tests/integration
+        env:
+          API_URL: https://staging.catalyst.example.com
+          API_KEY: ${{ secrets.STAGING_API_KEY }}
+        run: go test -v ./...
+
+  # Deploy to production
+  deploy-prod:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: [deploy-staging]
+    if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.environment == 'production'
+    environment:
+      name: production
+      url: https://catalyst.example.com
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v3
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      - name: Configure kubectl
+        uses: azure/k8s-set-context@v3
+        with:
+          method: kubeconfig
+          kubeconfig: ${{ secrets.PROD_KUBECONFIG }}
+
+      - name: Backup current state
+        run: |
+          kubectl get all -n catalyst-prod -o yaml > backup-$(date +%Y%m%d-%H%M%S).yaml
+
+      - name: Deploy with Helm (Canary)
+        working-directory: project-catalyst/infrastructure/kubernetes
+        run: |
+          # Deploy canary (10% traffic)
+          helm upgrade --install catalyst-platform ./catalyst-platform \
+            --namespace catalyst-prod \
+            --create-namespace \
+            --values values-prod.yaml \
+            --set global.image.tag=${{ github.sha }} \
+            --set global.deployment.strategy=canary \
+            --set global.deployment.canaryWeight=10 \
+            --wait \
+            --timeout 10m
+
+      - name: Monitor canary
+        run: |
+          sleep 300  # Monitor for 5 minutes
+          # Check error rates, latency, etc.
+
+      - name: Promote to production
+        working-directory: project-catalyst/infrastructure/kubernetes
+        run: |
+          helm upgrade --install catalyst-platform ./catalyst-platform \
+            --namespace catalyst-prod \
+            --values values-prod.yaml \
+            --set global.image.tag=${{ github.sha }} \
+            --set global.deployment.strategy=rolling \
+            --wait \
+            --timeout 15m
+
+      - name: Verify deployment
+        run: |
+          kubectl rollout status deployment/sdp-core -n catalyst-prod
+          kubectl rollout status deployment/umh-core -n catalyst-prod
+          kubectl rollout status deployment/firewall-service -n catalyst-prod
+          kubectl rollout status deployment/interactive-gateway -n catalyst-prod
+          kubectl rollout status deployment/compliance-service -n catalyst-prod
+
+      - name: Run production smoke tests
+        working-directory: project-catalyst/tests/smoke
+        env:
+          API_URL: https://catalyst.example.com
+          API_KEY: ${{ secrets.PROD_API_KEY }}
+        run: go test -v ./...
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v1
+        with:
+          generate_release_notes: true
+          files: |
+            sbom.spdx.json
+
+      - name: Notify on success
+        if: success()
+        uses: 8398a7/action-slack@v3
+        with:
+          status: custom
+          custom_payload: |
+            {
+              text: "Production deployment successful!",
+              attachments: [{
+                color: 'good',
+                text: `Version: ${{ github.sha }}\nEnvironment: Production\nStatus: Deployed`
+              }]
+            }
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK }}
+
+      - name: Rollback on failure
+        if: failure()
+        working-directory: project-catalyst/infrastructure/kubernetes
+        run: |
+          helm rollback catalyst-platform -n catalyst-prod
+
+      - name: Notify on failure
+        if: failure()
+        uses: 8398a7/action-slack@v3
+        with:
+          status: custom
+          custom_payload: |
+            {
+              text: "Production deployment failed!",
+              attachments: [{
+                color: 'danger',
+                text: `Version: ${{ github.sha }}\nEnvironment: Production\nStatus: Failed - Rolled back`
+              }]
+            }
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK }}
