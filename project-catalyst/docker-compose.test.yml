@@ -1,0 +1,286 @@
+version: '3.9'
+
+services:
+  # PostgreSQL for testing
+  postgres:
+    image: postgres:16-alpine
+    container_name: catalyst-test-postgres
+    environment:
+      POSTGRES_USER: catalyst
+      POSTGRES_PASSWORD: catalyst_test_pass
+      POSTGRES_DB: catalyst_test
+      POSTGRES_INITDB_ARGS: "-E UTF8 --locale=en_US.UTF-8"
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-test-data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/01-init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U catalyst"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Redis for caching
+  redis:
+    image: redis:7-alpine
+    container_name: catalyst-test-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes
+    volumes:
+      - redis-test-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # Kafka for messaging
+  kafka:
+    image: bitnami/kafka:3.6
+    container_name: catalyst-test-kafka
+    ports:
+      - "9092:9092"
+      - "9093:9093"
+    environment:
+      # KRaft settings
+      KAFKA_CFG_NODE_ID: 0
+      KAFKA_CFG_PROCESS_ROLES: controller,broker
+      KAFKA_CFG_CONTROLLER_QUORUM_VOTERS: 0@kafka:9093
+      KAFKA_KRAFT_CLUSTER_ID: abcdefghijklmnopqrstuv
+      # Listeners
+      KAFKA_CFG_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_CFG_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CFG_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CFG_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      # Other settings
+      KAFKA_CFG_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_CFG_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_CFG_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE: true
+    volumes:
+      - kafka-test-data:/bitnami/kafka
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-broker-api-versions.sh --bootstrap-server localhost:9092"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+
+  # Jaeger for distributed tracing
+  jaeger:
+    image: jaegertracing/all-in-one:1.51
+    container_name: catalyst-test-jaeger
+    ports:
+      - "5775:5775/udp"
+      - "6831:6831/udp"
+      - "6832:6832/udp"
+      - "5778:5778"
+      - "16686:16686"
+      - "14268:14268"
+      - "14250:14250"
+      - "9411:9411"
+    environment:
+      COLLECTOR_ZIPKIN_HOST_PORT: :9411
+      COLLECTOR_OTLP_ENABLED: true
+
+  # Prometheus for metrics
+  prometheus:
+    image: prom/prometheus:v2.48.0
+    container_name: catalyst-test-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./infrastructure/prometheus/prometheus-test.yml:/etc/prometheus/prometheus.yml
+      - prometheus-test-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/usr/share/prometheus/console_libraries'
+      - '--web.console.templates=/usr/share/prometheus/consoles'
+
+  # SDP Core Service
+  sdp-core:
+    build:
+      context: .
+      dockerfile: services/sdp-core/Dockerfile
+    container_name: catalyst-test-sdp-core
+    ports:
+      - "8080:8080"
+      - "9090:9090"
+      - "9100:9100"
+    environment:
+      SERVICE_NAME: sdp-core
+      SERVICE_ENV: test
+      HTTP_PORT: 8080
+      GRPC_PORT: 9090
+      METRICS_PORT: 9100
+      LOG_LEVEL: debug
+      DATABASE_URL: postgresql://catalyst:catalyst_test_pass@postgres:5432/catalyst_test?sslmode=disable
+      REDIS_URL: redis://redis:6379
+      KAFKA_BROKERS: kafka:9092
+      JAEGER_ENDPOINT: http://jaeger:14268/api/traces
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # UMH Core Service
+  umh-core:
+    build:
+      context: .
+      dockerfile: services/umh-core/Dockerfile
+    container_name: catalyst-test-umh-core
+    ports:
+      - "8081:8081"
+      - "9091:9091"
+      - "9101:9101"
+    environment:
+      SERVICE_NAME: umh-core
+      SERVICE_ENV: test
+      HTTP_PORT: 8081
+      GRPC_PORT: 9091
+      METRICS_PORT: 9101
+      LOG_LEVEL: debug
+      DATABASE_URL: postgresql://catalyst:catalyst_test_pass@postgres:5432/catalyst_test?sslmode=disable
+      REDIS_URL: redis://redis:6379
+      KAFKA_BROKERS: kafka:9092
+      JAEGER_ENDPOINT: http://jaeger:14268/api/traces
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8081/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Firewall Service
+  firewall-service:
+    build:
+      context: .
+      dockerfile: services/firewall-service/Dockerfile
+    container_name: catalyst-test-firewall
+    ports:
+      - "8082:8082"
+      - "9092:9092"
+      - "9102:9102"
+    environment:
+      SERVICE_NAME: firewall-service
+      SERVICE_ENV: test
+      HTTP_PORT: 8082
+      GRPC_PORT: 9092
+      METRICS_PORT: 9102
+      LOG_LEVEL: debug
+      DATABASE_URL: postgresql://catalyst:catalyst_test_pass@postgres:5432/catalyst_test?sslmode=disable
+      REDIS_URL: redis://redis:6379
+      KAFKA_BROKERS: kafka:9092
+      JAEGER_ENDPOINT: http://jaeger:14268/api/traces
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8082/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Interactive Gateway Service
+  interactive-gateway:
+    build:
+      context: .
+      dockerfile: services/interactive-gateway/Dockerfile
+    container_name: catalyst-test-interactive
+    ports:
+      - "8083:8083"
+      - "9093:9093"
+      - "9103:9103"
+    environment:
+      SERVICE_NAME: interactive-gateway
+      SERVICE_ENV: test
+      HTTP_PORT: 8083
+      GRPC_PORT: 9093
+      METRICS_PORT: 9103
+      LOG_LEVEL: debug
+      DATABASE_URL: postgresql://catalyst:catalyst_test_pass@postgres:5432/catalyst_test?sslmode=disable
+      REDIS_URL: redis://redis:6379
+      KAFKA_BROKERS: kafka:9092
+      JAEGER_ENDPOINT: http://jaeger:14268/api/traces
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8083/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Compliance Service
+  compliance-service:
+    build:
+      context: .
+      dockerfile: services/compliance-service/Dockerfile
+    container_name: catalyst-test-compliance
+    ports:
+      - "8084:8084"
+      - "9094:9094"
+      - "9104:9104"
+    environment:
+      SERVICE_NAME: compliance-service
+      SERVICE_ENV: test
+      HTTP_PORT: 8084
+      GRPC_PORT: 9094
+      METRICS_PORT: 9104
+      LOG_LEVEL: debug
+      DATABASE_URL: postgresql://catalyst:catalyst_test_pass@postgres:5432/catalyst_test?sslmode=disable
+      REDIS_URL: redis://redis:6379
+      KAFKA_BROKERS: kafka:9092
+      JAEGER_ENDPOINT: http://jaeger:14268/api/traces
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8084/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres-test-data:
+  redis-test-data:
+  kafka-test-data:
+  prometheus-test-data:
+
+networks:
+  default:
+    name: catalyst-test-network
