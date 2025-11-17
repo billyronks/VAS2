@@ -31,7 +31,7 @@ jobs:
           cache: true
 
       - name: golangci-lint
-        uses: golangci/golangci-lint-action@v4
+        uses: golangci/golangci-lint-action@v9
         with:
           version: latest
           working-directory: project-catalyst
@@ -101,7 +101,7 @@ jobs:
           name: ${{ matrix.service }}-coverage
 
       - name: Upload coverage artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: coverage-${{ matrix.service }}
           path: project-catalyst/services/${{ matrix.service }}/coverage.html
@@ -211,7 +211,7 @@ jobs:
 
       - name: Upload logs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: e2e-logs
           path: e2e-logs.txt
@@ -308,7 +308,7 @@ jobs:
           format: 'table'
 
       - name: Build and push
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v6
         with:
           context: project-catalyst
           file: project-catalyst/services/${{ matrix.service }}/Dockerfile
@@ -361,7 +361,7 @@ jobs:
           k6 run --out json=results.json load-test.js
 
       - name: Upload results
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: performance-results
           path: project-catalyst/tests/performance/results.json
@@ -402,13 +402,13 @@ jobs:
           output-file: sbom.spdx.json
 
       - name: Upload SBOM
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: sbom
           path: sbom.spdx.json
 
       - name: Attach SBOM to release
         if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v2
         with:
           files: sbom.spdx.json
