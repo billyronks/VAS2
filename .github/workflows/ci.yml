@@ -101,7 +101,7 @@ jobs:
           name: ${{ matrix.service }}-coverage
 
       - name: Upload coverage artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: coverage-${{ matrix.service }}
           path: project-catalyst/services/${{ matrix.service }}/coverage.html
@@ -211,7 +211,7 @@ jobs:
 
       - name: Upload logs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: e2e-logs
           path: e2e-logs.txt
@@ -361,7 +361,7 @@ jobs:
           k6 run --out json=results.json load-test.js
 
       - name: Upload results
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: performance-results
           path: project-catalyst/tests/performance/results.json
@@ -402,7 +402,7 @@ jobs:
           output-file: sbom.spdx.json
 
       - name: Upload SBOM
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: sbom
           path: sbom.spdx.json
