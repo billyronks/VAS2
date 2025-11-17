@@ -308,7 +308,7 @@ jobs:
           format: 'table'
 
       - name: Build and push
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v6
         with:
           context: project-catalyst
           file: project-catalyst/services/${{ matrix.service }}/Dockerfile
