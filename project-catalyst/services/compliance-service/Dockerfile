@@ -1,19 +1,7 @@
-# syntax=docker/dockerfile:1.4
-
-# Build stage
-FROM golang:1.22-alpine AS builder
-
-# Install build dependencies
-RUN apk add --no-cache git ca-certificates tzdata
-
-WORKDIR /build
-
-# Copy go mod files first for better caching
-COPY go.work* ./
-COPY go.mod go.sum ./
-RUN go mod download
-
-# Copy source code
+FROM golang:1.25-alpine AS builder
+WORKDIR /workspace
+COPY go.mod ./
+RUN go mod download || true
 COPY . .
 
 # Build with optimizations
