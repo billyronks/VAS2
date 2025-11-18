@@ -1,0 +1,385 @@
+---
+apiVersion: tekton.dev/v1beta1
+kind: Pipeline
+metadata:
+  name: catalyst-platform-pipeline
+  namespace: catalyst-ci
+  labels:
+    app: catalyst
+    version: v2.0
+spec:
+  description: |
+    CI/CD Pipeline for Project Catalyst VAS Platform
+    Performs build, test, scan, and deploy operations
+  params:
+    - name: git-url
+      type: string
+      description: Git repository URL
+      default: https://github.com/abiolaogu/VAS.git
+    - name: git-revision
+      type: string
+      description: Git revision to checkout
+      default: main
+    - name: image-registry
+      type: string
+      description: Container image registry
+      default: ghcr.io
+    - name: image-prefix
+      type: string
+      description: Image prefix/namespace
+      default: catalyst
+    - name: deploy-namespace
+      type: string
+      description: Kubernetes namespace for deployment
+      default: catalyst-prod
+
+  workspaces:
+    - name: shared-workspace
+      description: Shared workspace for pipeline tasks
+    - name: docker-credentials
+      description: Docker registry credentials
+    - name: kubeconfig
+      description: Kubernetes configuration
+
+  tasks:
+    # Task 1: Clone Repository
+    - name: fetch-repository
+      taskRef:
+        name: git-clone
+        kind: ClusterTask
+      workspaces:
+        - name: output
+          workspace: shared-workspace
+      params:
+        - name: url
+          value: $(params.git-url)
+        - name: revision
+          value: $(params.git-revision)
+        - name: deleteExisting
+          value: "true"
+
+    # Task 2: Go Lint
+    - name: go-lint
+      runAfter: [fetch-repository]
+      taskRef:
+        name: golangci-lint
+      workspaces:
+        - name: source
+          workspace: shared-workspace
+      params:
+        - name: package
+          value: project-catalyst
+        - name: flags
+          value: --timeout=10m
+        - name: version
+          value: v1.55.2
+
+    # Task 3: Security Scan - Code
+    - name: security-scan-code
+      runAfter: [fetch-repository]
+      taskRef:
+        name: gosec
+      workspaces:
+        - name: source
+          workspace: shared-workspace
+      params:
+        - name: package
+          value: project-catalyst/...
+
+    # Task 4: Unit Tests
+    - name: unit-tests
+      runAfter: [go-lint]
+      taskRef:
+        name: golang-test
+      workspaces:
+        - name: source
+          workspace: shared-workspace
+      params:
+        - name: package
+          value: project-catalyst/...
+        - name: flags
+          value: -v -race -coverprofile=coverage.out
+
+    # Task 5: Build Images (Parallel)
+    - name: build-sdp-core
+      runAfter: [unit-tests]
+      taskRef:
+        name: buildah
+        kind: ClusterTask
+      workspaces:
+        - name: source
+          workspace: shared-workspace
+      params:
+        - name: IMAGE
+          value: "$(params.image-registry)/$(params.image-prefix)/sdp-core:$(tasks.fetch-repository.results.commit)"
+        - name: CONTEXT
+          value: project-catalyst
+        - name: DOCKERFILE
+          value: project-catalyst/services/sdp-core/Dockerfile
+        - name: BUILD_EXTRA_ARGS
+          value: |
+            --build-arg VERSION=$(tasks.fetch-repository.results.commit)
+            --build-arg COMMIT=$(tasks.fetch-repository.results.commit)
+            --build-arg BUILD_TIME=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+
+    - name: build-umh-core
+      runAfter: [unit-tests]
+      taskRef:
+        name: buildah
+        kind: ClusterTask
+      workspaces:
+        - name: source
+          workspace: shared-workspace
+      params:
+        - name: IMAGE
+          value: "$(params.image-registry)/$(params.image-prefix)/umh-core:$(tasks.fetch-repository.results.commit)"
+        - name: CONTEXT
+          value: project-catalyst
+        - name: DOCKERFILE
+          value: project-catalyst/services/umh-core/Dockerfile
+
+    - name: build-messaging-hub
+      runAfter: [unit-tests]
+      taskRef:
+        name: buildah
+        kind: ClusterTask
+      workspaces:
+        - name: source
+          workspace: shared-workspace
+      params:
+        - name: IMAGE
+          value: "$(params.image-registry)/$(params.image-prefix)/messaging-hub:$(tasks.fetch-repository.results.commit)"
+        - name: CONTEXT
+          value: project-catalyst
+        - name: DOCKERFILE
+          value: project-catalyst/services/messaging-hub/Dockerfile
+
+    - name: build-firewall-service
+      runAfter: [unit-tests]
+      taskRef:
+        name: buildah
+        kind: ClusterTask
+      workspaces:
+        - name: source
+          workspace: shared-workspace
+      params:
+        - name: IMAGE
+          value: "$(params.image-registry)/$(params.image-prefix)/firewall-service:$(tasks.fetch-repository.results.commit)"
+        - name: CONTEXT
+          value: project-catalyst
+        - name: DOCKERFILE
+          value: project-catalyst/services/firewall-service/Dockerfile
+
+    - name: build-interactive-gateway
+      runAfter: [unit-tests]
+      taskRef:
+        name: buildah
+        kind: ClusterTask
+      workspaces:
+        - name: source
+          workspace: shared-workspace
+      params:
+        - name: IMAGE
+          value: "$(params.image-registry)/$(params.image-prefix)/interactive-gateway:$(tasks.fetch-repository.results.commit)"
+        - name: CONTEXT
+          value: project-catalyst
+        - name: DOCKERFILE
+          value: project-catalyst/services/interactive-gateway/Dockerfile
+
+    - name: build-compliance-service
+      runAfter: [unit-tests]
+      taskRef:
+        name: buildah
+        kind: ClusterTask
+      workspaces:
+        - name: source
+          workspace: shared-workspace
+      params:
+        - name: IMAGE
+          value: "$(params.image-registry)/$(params.image-prefix)/compliance-service:$(tasks.fetch-repository.results.commit)"
+        - name: CONTEXT
+          value: project-catalyst
+        - name: DOCKERFILE
+          value: project-catalyst/services/compliance-service/Dockerfile
+
+    # Task 6: Security Scan - Images (Parallel)
+    - name: scan-sdp-core
+      runAfter: [build-sdp-core]
+      taskRef:
+        name: trivy-scanner
+      workspaces:
+        - name: manifest-dir
+          workspace: shared-workspace
+      params:
+        - name: IMAGE
+          value: "$(params.image-registry)/$(params.image-prefix)/sdp-core:$(tasks.fetch-repository.results.commit)"
+        - name: ARGS
+          value:
+            - image
+            - --severity
+            - CRITICAL,HIGH
+
+    - name: scan-umh-core
+      runAfter: [build-umh-core]
+      taskRef:
+        name: trivy-scanner
+      workspaces:
+        - name: manifest-dir
+          workspace: shared-workspace
+      params:
+        - name: IMAGE
+          value: "$(params.image-registry)/$(params.image-prefix)/umh-core:$(tasks.fetch-repository.results.commit)"
+
+    - name: scan-messaging-hub
+      runAfter: [build-messaging-hub]
+      taskRef:
+        name: trivy-scanner
+      workspaces:
+        - name: manifest-dir
+          workspace: shared-workspace
+      params:
+        - name: IMAGE
+          value: "$(params.image-registry)/$(params.image-prefix)/messaging-hub:$(tasks.fetch-repository.results.commit)"
+
+    # Task 7: Deploy to Kubernetes
+    - name: deploy-sdp-core
+      runAfter: [scan-sdp-core]
+      taskRef:
+        name: kubernetes-actions
+        kind: ClusterTask
+      workspaces:
+        - name: kubeconfig-dir
+          workspace: kubeconfig
+        - name: manifest-dir
+          workspace: shared-workspace
+      params:
+        - name: script
+          value: |
+            kubectl set image deployment/sdp-core \
+              sdp-core=$(params.image-registry)/$(params.image-prefix)/sdp-core:$(tasks.fetch-repository.results.commit) \
+              -n $(params.deploy-namespace)
+            kubectl rollout status deployment/sdp-core -n $(params.deploy-namespace) --timeout=5m
+
+    - name: deploy-umh-core
+      runAfter: [scan-umh-core]
+      taskRef:
+        name: kubernetes-actions
+        kind: ClusterTask
+      workspaces:
+        - name: kubeconfig-dir
+          workspace: kubeconfig
+        - name: manifest-dir
+          workspace: shared-workspace
+      params:
+        - name: script
+          value: |
+            kubectl set image deployment/umh-core \
+              umh-core=$(params.image-registry)/$(params.image-prefix)/umh-core:$(tasks.fetch-repository.results.commit) \
+              -n $(params.deploy-namespace)
+            kubectl rollout status deployment/umh-core -n $(params.deploy-namespace) --timeout=5m
+
+    - name: deploy-messaging-hub
+      runAfter: [scan-messaging-hub]
+      taskRef:
+        name: kubernetes-actions
+        kind: ClusterTask
+      workspaces:
+        - name: kubeconfig-dir
+          workspace: kubeconfig
+        - name: manifest-dir
+          workspace: shared-workspace
+      params:
+        - name: script
+          value: |
+            kubectl set image deployment/messaging-hub \
+              messaging-hub=$(params.image-registry)/$(params.image-prefix)/messaging-hub:$(tasks.fetch-repository.results.commit) \
+              -n $(params.deploy-namespace)
+            kubectl rollout status deployment/messaging-hub -n $(params.deploy-namespace) --timeout=5m
+
+    # Task 8: Integration Tests
+    - name: integration-tests
+      runAfter: [deploy-sdp-core, deploy-umh-core, deploy-messaging-hub]
+      taskRef:
+        name: golang-test
+      workspaces:
+        - name: source
+          workspace: shared-workspace
+      params:
+        - name: package
+          value: project-catalyst/...
+        - name: flags
+          value: -v -tags=integration
+
+    # Task 9: Performance Tests
+    - name: performance-tests
+      runAfter: [integration-tests]
+      taskRef:
+        name: k6-load-test
+      workspaces:
+        - name: source
+          workspace: shared-workspace
+      params:
+        - name: script
+          value: tests/performance/load-test.js
+        - name: vus
+          value: "100"
+        - name: duration
+          value: "5m"
+
+  finally:
+    # Send notification regardless of pipeline outcome
+    - name: send-notification
+      taskRef:
+        name: send-to-webhook-slack
+      params:
+        - name: webhook-secret
+          value: slack-webhook-secret
+        - name: message
+          value: |
+            Pipeline $(context.pipelineRun.name) completed with status: $(tasks.status)
+            Git Revision: $(params.git-revision)
+            Namespace: $(params.deploy-namespace)
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: catalyst-pipeline-pvc
+  namespace: catalyst-ci
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi
+
+---
+apiVersion: tekton.dev/v1beta1
+kind: PipelineRun
+metadata:
+  generateName: catalyst-pipeline-run-
+  namespace: catalyst-ci
+spec:
+  pipelineRef:
+    name: catalyst-platform-pipeline
+  params:
+    - name: git-url
+      value: https://github.com/abiolaogu/VAS.git
+    - name: git-revision
+      value: main
+    - name: image-registry
+      value: ghcr.io
+    - name: image-prefix
+      value: catalyst
+    - name: deploy-namespace
+      value: catalyst-prod
+  workspaces:
+    - name: shared-workspace
+      persistentVolumeClaim:
+        claimName: catalyst-pipeline-pvc
+    - name: docker-credentials
+      secret:
+        secretName: docker-credentials
+    - name: kubeconfig
+      secret:
+        secretName: kubeconfig

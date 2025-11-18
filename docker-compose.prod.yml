@@ -1,0 +1,470 @@
+version: '3.9'
+
+# Production-grade Docker Compose configuration
+# Supports geo-distribution and high availability
+
+services:
+  # PostgreSQL with streaming replication support
+  postgres-primary:
+    image: postgres:16-alpine
+    container_name: catalyst-postgres-primary
+    environment:
+      POSTGRES_DB: catalyst
+      POSTGRES_USER: ${POSTGRES_USER:-catalyst}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_REPLICATION_USER: replicator
+      POSTGRES_REPLICATION_PASSWORD: ${REPL_PASSWORD}
+    volumes:
+      - postgres-primary-data:/var/lib/postgresql/data
+      - ./project-catalyst/scripts/init-db.sql:/docker-entrypoint-initdb.d/init.sql
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    networks:
+      - catalyst-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U catalyst"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 4G
+        reservations:
+          cpus: '1'
+          memory: 2G
+
+  # Redis Cluster (3 nodes for HA)
+  redis-node-1:
+    image: redis:7-alpine
+    container_name: catalyst-redis-1
+    command: redis-server --appendonly yes --cluster-enabled yes --cluster-config-file nodes.conf --cluster-node-timeout 5000
+    volumes:
+      - redis-1-data:/data
+    ports:
+      - "6379:6379"
+      - "16379:16379"
+    networks:
+      - catalyst-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  redis-node-2:
+    image: redis:7-alpine
+    container_name: catalyst-redis-2
+    command: redis-server --appendonly yes --cluster-enabled yes --cluster-config-file nodes.conf --cluster-node-timeout 5000
+    volumes:
+      - redis-2-data:/data
+    ports:
+      - "6380:6379"
+      - "16380:16379"
+    networks:
+      - catalyst-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  redis-node-3:
+    image: redis:7-alpine
+    container_name: catalyst-redis-3
+    command: redis-server --appendonly yes --cluster-enabled yes --cluster-config-file nodes.conf --cluster-node-timeout 5000
+    volumes:
+      - redis-3-data:/data
+    ports:
+      - "6381:6379"
+      - "16381:16379"
+    networks:
+      - catalyst-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # Kafka for event streaming
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: catalyst-kafka
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_LOG_DIRS: /tmp/kraft-combined-logs
+      CLUSTER_ID: ${KAFKA_CLUSTER_ID:-MkU3OEVBNTcwNTJENDM2Qk}
+    volumes:
+      - kafka-data:/tmp/kraft-combined-logs
+    ports:
+      - "9092:9092"
+    networks:
+      - catalyst-network
+    healthcheck:
+      test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:9092"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # SDP Core Service
+  sdp-core:
+    image: ${DOCKER_REGISTRY:-ghcr.io}/catalyst/sdp-core:${VERSION:-latest}
+    container_name: catalyst-sdp-core
+    build:
+      context: ./project-catalyst
+      dockerfile: services/sdp-core/Dockerfile
+      args:
+        VERSION: ${VERSION:-dev}
+        COMMIT: ${COMMIT:-unknown}
+        BUILD_TIME: ${BUILD_TIME}
+    environment:
+      SDP_SERVICE_NAME: sdp-core
+      SDP_HTTP_PORT: 8080
+      SDP_GRPC_PORT: 9090
+      SDP_METRICS_PORT: 9191
+      SDP_DATABASE_URL: postgresql://catalyst:${POSTGRES_PASSWORD}@postgres-primary:5432/catalyst?sslmode=disable
+      SDP_REDIS_URL: redis://redis-node-1:6379
+      SDP_KAFKA_BROKERS: kafka:9092
+      SDP_JWT_ISSUER: catalyst
+      SDP_REGION: ${REGION:-us-east-1}
+    ports:
+      - "8080:8080"
+      - "9090:9090"
+      - "9191:9191"
+    networks:
+      - catalyst-network
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+      redis-node-1:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/usr/bin/sdp-core", "-health-check"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      replicas: 3
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+
+  # UMH Core Service
+  umh-core:
+    image: ${DOCKER_REGISTRY:-ghcr.io}/catalyst/umh-core:${VERSION:-latest}
+    container_name: catalyst-umh-core
+    build:
+      context: ./project-catalyst
+      dockerfile: services/umh-core/Dockerfile
+      args:
+        VERSION: ${VERSION:-dev}
+        COMMIT: ${COMMIT:-unknown}
+        BUILD_TIME: ${BUILD_TIME}
+    environment:
+      UMH_SERVICE_NAME: umh-core
+      UMH_HTTP_PORT: 8081
+      UMH_GRPC_PORT: 9091
+      UMH_METRICS_PORT: 9192
+      UMH_DATABASE_URL: postgresql://catalyst:${POSTGRES_PASSWORD}@postgres-primary:5432/catalyst?sslmode=disable
+      UMH_REDIS_URL: redis://redis-node-1:6379
+      UMH_KAFKA_BROKERS: kafka:9092
+      UMH_REGION: ${REGION:-us-east-1}
+    ports:
+      - "8081:8081"
+      - "9091:9091"
+      - "9192:9192"
+    networks:
+      - catalyst-network
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+      redis-node-1:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/usr/bin/umh-core", "-health-check"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      replicas: 5
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+        reservations:
+          cpus: '1'
+          memory: 1G
+
+  # Messaging Hub Service
+  messaging-hub:
+    image: ${DOCKER_REGISTRY:-ghcr.io}/catalyst/messaging-hub:${VERSION:-latest}
+    container_name: catalyst-messaging-hub
+    build:
+      context: ./project-catalyst
+      dockerfile: services/messaging-hub/Dockerfile
+      args:
+        VERSION: ${VERSION:-dev}
+        COMMIT: ${COMMIT:-unknown}
+        BUILD_TIME: ${BUILD_TIME}
+    environment:
+      MESSAGING_SERVICE_NAME: messaging-hub
+      MESSAGING_HTTP_PORT: 8085
+      MESSAGING_GRPC_PORT: 9095
+      MESSAGING_METRICS_PORT: 9195
+      MESSAGING_DATABASE_URL: postgresql://catalyst:${POSTGRES_PASSWORD}@postgres-primary:5432/catalyst?sslmode=disable
+      MESSAGING_REDIS_URL: redis://redis-node-1:6379
+      MESSAGING_KAFKA_BROKERS: kafka:9092
+      MESSAGING_REGION: ${REGION:-us-east-1}
+      WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID}
+    ports:
+      - "8085:8085"
+      - "9095:9095"
+      - "9195:9195"
+    networks:
+      - catalyst-network
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+      redis-node-1:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/usr/bin/messaging-hub", "-health-check"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      replicas: 3
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+        reservations:
+          cpus: '1'
+          memory: 1G
+
+  # Firewall Service
+  firewall-service:
+    image: ${DOCKER_REGISTRY:-ghcr.io}/catalyst/firewall-service:${VERSION:-latest}
+    container_name: catalyst-firewall
+    build:
+      context: ./project-catalyst
+      dockerfile: services/firewall-service/Dockerfile
+      args:
+        VERSION: ${VERSION:-dev}
+        COMMIT: ${COMMIT:-unknown}
+        BUILD_TIME: ${BUILD_TIME}
+    environment:
+      FIREWALL_SERVICE_NAME: firewall-service
+      FIREWALL_HTTP_PORT: 8082
+      FIREWALL_GRPC_PORT: 9092
+      FIREWALL_METRICS_PORT: 9193
+      FIREWALL_DATABASE_URL: postgresql://catalyst:${POSTGRES_PASSWORD}@postgres-primary:5432/catalyst?sslmode=disable
+      FIREWALL_REDIS_URL: redis://redis-node-1:6379
+      FIREWALL_KAFKA_BROKERS: kafka:9092
+      FIREWALL_REGION: ${REGION:-us-east-1}
+    ports:
+      - "8082:8082"
+      - "9092:9092"
+      - "9193:9193"
+    networks:
+      - catalyst-network
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+      redis-node-1:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/usr/bin/firewall-service", "-health-check"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+
+  # Interactive Gateway
+  interactive-gateway:
+    image: ${DOCKER_REGISTRY:-ghcr.io}/catalyst/interactive-gateway:${VERSION:-latest}
+    container_name: catalyst-interactive-gateway
+    build:
+      context: ./project-catalyst
+      dockerfile: services/interactive-gateway/Dockerfile
+      args:
+        VERSION: ${VERSION:-dev}
+        COMMIT: ${COMMIT:-unknown}
+        BUILD_TIME: ${BUILD_TIME}
+    environment:
+      INTERACTIVE_SERVICE_NAME: interactive-gateway
+      INTERACTIVE_HTTP_PORT: 8083
+      INTERACTIVE_GRPC_PORT: 9093
+      INTERACTIVE_METRICS_PORT: 9194
+      INTERACTIVE_DATABASE_URL: postgresql://catalyst:${POSTGRES_PASSWORD}@postgres-primary:5432/catalyst?sslmode=disable
+      INTERACTIVE_REDIS_URL: redis://redis-node-1:6379
+      INTERACTIVE_KAFKA_BROKERS: kafka:9092
+      INTERACTIVE_REGION: ${REGION:-us-east-1}
+    ports:
+      - "8083:8083"
+      - "9093:9093"
+      - "9194:9194"
+    networks:
+      - catalyst-network
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+      redis-node-1:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/usr/bin/interactive-gateway", "-health-check"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+
+  # Compliance Service
+  compliance-service:
+    image: ${DOCKER_REGISTRY:-ghcr.io}/catalyst/compliance-service:${VERSION:-latest}
+    container_name: catalyst-compliance
+    build:
+      context: ./project-catalyst
+      dockerfile: services/compliance-service/Dockerfile
+      args:
+        VERSION: ${VERSION:-dev}
+        COMMIT: ${COMMIT:-unknown}
+        BUILD_TIME: ${BUILD_TIME}
+    environment:
+      COMPLIANCE_SERVICE_NAME: compliance-service
+      COMPLIANCE_HTTP_PORT: 8084
+      COMPLIANCE_GRPC_PORT: 9094
+      COMPLIANCE_METRICS_PORT: 9196
+      COMPLIANCE_DATABASE_URL: postgresql://catalyst:${POSTGRES_PASSWORD}@postgres-primary:5432/catalyst?sslmode=disable
+      COMPLIANCE_REDIS_URL: redis://redis-node-1:6379
+      COMPLIANCE_KAFKA_BROKERS: kafka:9092
+      COMPLIANCE_REGION: ${REGION:-us-east-1}
+    ports:
+      - "8084:8084"
+      - "9094:9094"
+      - "9196:9196"
+    networks:
+      - catalyst-network
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+      redis-node-1:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/usr/bin/compliance-service", "-health-check"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+
+  # Prometheus for metrics
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: catalyst-prometheus
+    volumes:
+      - ./project-catalyst/infrastructure/prometheus/prometheus-test.yml:/etc/prometheus/prometheus.yml
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+    networks:
+      - catalyst-network
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=30d'
+
+  # Grafana for visualization
+  grafana:
+    image: grafana/grafana:latest
+    container_name: catalyst-grafana
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_INSTALL_PLUGINS: grafana-clock-panel
+    volumes:
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    networks:
+      - catalyst-network
+    depends_on:
+      - prometheus
+
+  # Jaeger for distributed tracing
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    container_name: catalyst-jaeger
+    environment:
+      COLLECTOR_OTLP_ENABLED: true
+    ports:
+      - "16686:16686"  # Jaeger UI
+      - "14268:14268"  # Jaeger collector
+      - "4317:4317"    # OTLP gRPC
+      - "4318:4318"    # OTLP HTTP
+    networks:
+      - catalyst-network
+
+networks:
+  catalyst-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
+
+volumes:
+  postgres-primary-data:
+  redis-1-data:
+  redis-2-data:
+  redis-3-data:
+  kafka-data:
+  prometheus-data:
+  grafana-data:

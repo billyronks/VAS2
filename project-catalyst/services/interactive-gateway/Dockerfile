@@ -3,9 +3,36 @@ WORKDIR /workspace
 COPY go.mod ./
 RUN go mod download || true
 COPY . .
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /out/interactive-gateway
 
-FROM gcr.io/distroless/base-debian12
+# Build with optimizations
+ARG VERSION=dev
+ARG COMMIT=unknown
+ARG BUILD_TIME=unknown
+
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+    go build -a -installsuffix cgo \
+    -ldflags="-w -s -X main.Version=${VERSION} -X main.Commit=${COMMIT} -X main.BuildTime=${BUILD_TIME}" \
+    -o /out/interactive-gateway \
+    ./services/interactive-gateway
+
+# Final stage
+FROM gcr.io/distroless/static-debian12:nonroot
+
+# Copy timezone data and CA certificates
+COPY --from=builder /usr/share/zoneinfo /usr/share/zoneinfo
+COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+
+# Copy binary
 COPY --from=builder /out/interactive-gateway /usr/bin/interactive-gateway
+
+# Use non-root user
 USER nonroot:nonroot
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+  CMD ["/usr/bin/interactive-gateway", "-health-check"]
+
+# Expose ports
+EXPOSE 8083 9093
+
 ENTRYPOINT ["/usr/bin/interactive-gateway"]

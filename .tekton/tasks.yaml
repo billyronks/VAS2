@@ -1,0 +1,243 @@
+---
+# Custom Tekton Tasks for Project Catalyst
+
+apiVersion: tekton.dev/v1beta1
+kind: Task
+metadata:
+  name: golang-test
+  namespace: catalyst-ci
+spec:
+  description: Run Go tests with coverage
+  params:
+    - name: package
+      description: Go package to test
+      default: ./...
+    - name: flags
+      description: Flags to pass to go test
+      default: -v
+  workspaces:
+    - name: source
+      description: Source code workspace
+  steps:
+    - name: test
+      image: golang:1.22-alpine
+      workingDir: $(workspaces.source.path)
+      script: |
+        #!/bin/sh
+        set -e
+        apk add --no-cache git
+        go test $(params.flags) $(params.package)
+
+---
+apiVersion: tekton.dev/v1beta1
+kind: Task
+metadata:
+  name: golangci-lint
+  namespace: catalyst-ci
+spec:
+  description: Run golangci-lint
+  params:
+    - name: package
+      description: Package path to lint
+      default: ./...
+    - name: flags
+      description: Flags to pass to golangci-lint
+      default: --timeout=5m
+    - name: version
+      description: golangci-lint version
+      default: v1.55.2
+  workspaces:
+    - name: source
+      description: Source code workspace
+  steps:
+    - name: lint
+      image: golangci/golangci-lint:$(params.version)
+      workingDir: $(workspaces.source.path)/$(params.package)
+      script: |
+        #!/bin/sh
+        set -e
+        golangci-lint run $(params.flags)
+
+---
+apiVersion: tekton.dev/v1beta1
+kind: Task
+metadata:
+  name: gosec
+  namespace: catalyst-ci
+spec:
+  description: Run gosec security scanner
+  params:
+    - name: package
+      description: Package to scan
+      default: ./...
+  workspaces:
+    - name: source
+      description: Source code workspace
+  steps:
+    - name: scan
+      image: securego/gosec:latest
+      workingDir: $(workspaces.source.path)
+      script: |
+        #!/bin/sh
+        set -e
+        gosec -fmt=json -out=gosec-report.json $(params.package) || true
+    - name: upload-results
+      image: alpine:latest
+      script: |
+        #!/bin/sh
+        echo "Gosec scan complete. Results saved to gosec-report.json"
+
+---
+apiVersion: tekton.dev/v1beta1
+kind: Task
+metadata:
+  name: trivy-scanner
+  namespace: catalyst-ci
+spec:
+  description: Scan container images with Trivy
+  params:
+    - name: IMAGE
+      description: Image reference to scan
+    - name: ARGS
+      description: Arguments to pass to Trivy
+      type: array
+      default: []
+  workspaces:
+    - name: manifest-dir
+      description: Workspace containing manifests
+  steps:
+    - name: scan
+      image: aquasec/trivy:latest
+      script: |
+        #!/bin/sh
+        trivy $(params.ARGS[*]) $(params.IMAGE)
+
+---
+apiVersion: tekton.dev/v1beta1
+kind: Task
+metadata:
+  name: k6-load-test
+  namespace: catalyst-ci
+spec:
+  description: Run k6 performance tests
+  params:
+    - name: script
+      description: Path to k6 test script
+    - name: vus
+      description: Number of virtual users
+      default: "10"
+    - name: duration
+      description: Test duration
+      default: "30s"
+  workspaces:
+    - name: source
+      description: Source code workspace
+  steps:
+    - name: run-k6
+      image: grafana/k6:latest
+      workingDir: $(workspaces.source.path)
+      script: |
+        #!/bin/sh
+        k6 run --vus $(params.vus) --duration $(params.duration) $(params.script)
+
+---
+apiVersion: tekton.dev/v1beta1
+kind: Task
+metadata:
+  name: send-to-webhook-slack
+  namespace: catalyst-ci
+spec:
+  description: Send notification to Slack
+  params:
+    - name: webhook-secret
+      description: Name of secret containing webhook URL
+    - name: message
+      description: Message to send
+  steps:
+    - name: send
+      image: curlimages/curl:latest
+      env:
+        - name: WEBHOOK_URL
+          valueFrom:
+            secretKeyRef:
+              name: $(params.webhook-secret)
+              key: url
+      script: |
+        #!/bin/sh
+        curl -X POST -H 'Content-type: application/json' \
+          --data "{\"text\":\"$(params.message)\"}" \
+          $WEBHOOK_URL
+
+---
+# Trigger Template for GitHub Webhooks
+apiVersion: triggers.tekton.dev/v1beta1
+kind: TriggerTemplate
+metadata:
+  name: catalyst-pipeline-trigger
+  namespace: catalyst-ci
+spec:
+  params:
+    - name: gitrevision
+      description: The git revision
+      default: main
+    - name: gitrepositoryurl
+      description: The git repository URL
+    - name: namespace
+      description: Kubernetes namespace
+      default: catalyst-prod
+  resourcetemplates:
+    - apiVersion: tekton.dev/v1beta1
+      kind: PipelineRun
+      metadata:
+        generateName: catalyst-pipeline-run-
+        namespace: catalyst-ci
+      spec:
+        pipelineRef:
+          name: catalyst-platform-pipeline
+        params:
+          - name: git-url
+            value: $(tt.params.gitrepositoryurl)
+          - name: git-revision
+            value: $(tt.params.gitrevision)
+          - name: deploy-namespace
+            value: $(tt.params.namespace)
+        workspaces:
+          - name: shared-workspace
+            persistentVolumeClaim:
+              claimName: catalyst-pipeline-pvc
+          - name: docker-credentials
+            secret:
+              secretName: docker-credentials
+          - name: kubeconfig
+            secret:
+              secretName: kubeconfig
+
+---
+# Trigger Binding for GitHub Push Events
+apiVersion: triggers.tekton.dev/v1beta1
+kind: TriggerBinding
+metadata:
+  name: github-push-binding
+  namespace: catalyst-ci
+spec:
+  params:
+    - name: gitrevision
+      value: $(body.head_commit.id)
+    - name: gitrepositoryurl
+      value: $(body.repository.url)
+
+---
+# Event Listener
+apiVersion: triggers.tekton.dev/v1beta1
+kind: EventListener
+metadata:
+  name: catalyst-event-listener
+  namespace: catalyst-ci
+spec:
+  serviceAccountName: tekton-triggers-sa
+  triggers:
+    - name: github-push-trigger
+      bindings:
+        - ref: github-push-binding
+      template:
+        ref: catalyst-pipeline-trigger
