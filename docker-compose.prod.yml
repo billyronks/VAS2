@@ -407,6 +407,55 @@ services:
           cpus: '0.5'
           memory: 512M
 
+  # OCS (Online Charging System) Service
+  ocs-service:
+    image: ${DOCKER_REGISTRY:-ghcr.io}/catalyst/ocs-service:${VERSION:-latest}
+    container_name: catalyst-ocs
+    build:
+      context: ./project-catalyst
+      dockerfile: services/ocs/Dockerfile
+      args:
+        VERSION: ${VERSION:-dev}
+        COMMIT: ${COMMIT:-unknown}
+        BUILD_TIME: ${BUILD_TIME}
+    environment:
+      OCS_SERVICE_NAME: ocs-service
+      OCS_HTTP_PORT: 8086
+      OCS_GRPC_PORT: 9096
+      OCS_METRICS_PORT: 9197
+      OCS_DATABASE_URL: postgresql://catalyst:${POSTGRES_PASSWORD}@postgres-primary:5432/catalyst?sslmode=disable
+      OCS_REDIS_URL: redis://redis-node-1:6379
+      OCS_KAFKA_BROKERS: kafka:9092
+      OCS_LOG_LEVEL: ${OCS_LOG_LEVEL:-info}
+      REGION: ${REGION:-us-east-1}
+    ports:
+      - "8086:8086"
+      - "9096:9096"
+      - "9197:9197"
+    networks:
+      - catalyst-network
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+      redis-node-1:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/usr/bin/ocs-service", "-health-check"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      replicas: 3
+      resources:
+        limits:
+          cpus: '2'
+          memory: 4G
+        reservations:
+          cpus: '1'
+          memory: 2G
+
   # Prometheus for metrics
   prometheus:
     image: prom/prometheus:latest

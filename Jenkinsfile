@@ -306,6 +306,24 @@ spec:
                         }
                     }
                 }
+
+                stage('Build OCS') {
+                    steps {
+                        container('docker') {
+                            dir('project-catalyst') {
+                                sh """
+                                    docker build \
+                                        --build-arg VERSION=${VERSION} \
+                                        --build-arg COMMIT=${COMMIT} \
+                                        --build-arg BUILD_TIME=${BUILD_TIME} \
+                                        -t ${REGISTRY_URL}/${IMAGE_PREFIX}/ocs-service:${VERSION} \
+                                        -f services/ocs/Dockerfile \
+                                        .
+                                """
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -352,6 +370,20 @@ spec:
                         }
                     }
                 }
+
+                stage('Scan OCS') {
+                    steps {
+                        container('trivy') {
+                            sh """
+                                trivy image \
+                                    --severity HIGH,CRITICAL \
+                                    --format json \
+                                    --output ocs-service-scan.json \
+                                    ${REGISTRY_URL}/${IMAGE_PREFIX}/ocs-service:${VERSION} || true
+                            """
+                        }
+                    }
+                }
             }
             post {
                 always {
@@ -372,7 +404,7 @@ spec:
                 container('docker') {
                     script {
                         docker.withRegistry("https://${REGISTRY_URL}", 'docker-registry') {
-                            def services = ['sdp-core', 'umh-core', 'messaging-hub', 'firewall-service', 'interactive-gateway', 'compliance-service']
+                            def services = ['sdp-core', 'umh-core', 'messaging-hub', 'firewall-service', 'interactive-gateway', 'compliance-service', 'ocs-service']
                             services.each { service ->
                                 sh "docker push ${REGISTRY_URL}/${IMAGE_PREFIX}/${service}:${VERSION}"
 
@@ -414,9 +446,14 @@ spec:
                                     messaging-hub=${REGISTRY_URL}/${IMAGE_PREFIX}/messaging-hub:${VERSION} \
                                     -n ${K8S_NAMESPACE}
 
+                                kubectl set image deployment/ocs-service \
+                                    ocs-service=${REGISTRY_URL}/${IMAGE_PREFIX}/ocs-service:${VERSION} \
+                                    -n ${K8S_NAMESPACE}
+
                                 kubectl rollout status deployment/sdp-core -n ${K8S_NAMESPACE} --timeout=5m
                                 kubectl rollout status deployment/umh-core -n ${K8S_NAMESPACE} --timeout=5m
                                 kubectl rollout status deployment/messaging-hub -n ${K8S_NAMESPACE} --timeout=5m
+                                kubectl rollout status deployment/ocs-service -n ${K8S_NAMESPACE} --timeout=5m
                             """
                         }
                     }
