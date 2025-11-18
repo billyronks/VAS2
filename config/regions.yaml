@@ -1,0 +1,293 @@
+# Geo-Distribution Configuration
+# Defines regions, their endpoints, and routing rules
+
+global:
+  default_region: us-east-1
+  failover_enabled: true
+  geo_routing_enabled: true
+  replication_strategy: async
+  health_check_interval: 30s
+
+regions:
+  us-east-1:
+    name: US East (Virginia)
+    primary: true
+    provider: aws
+    availability_zones:
+      - us-east-1a
+      - us-east-1b
+      - us-east-1c
+    endpoints:
+      api: https://api-us-east-1.catalyst.example.com
+      grpc: grpc-us-east-1.catalyst.example.com:9090
+      websocket: wss://ws-us-east-1.catalyst.example.com
+    database:
+      primary: postgres-primary-us-east-1.catalyst.internal:5432
+      replicas:
+        - postgres-replica-1-us-east-1.catalyst.internal:5432
+        - postgres-replica-2-us-east-1.catalyst.internal:5432
+      max_connections: 200
+      connection_timeout: 5s
+    redis:
+      cluster:
+        - redis-1-us-east-1.catalyst.internal:6379
+        - redis-2-us-east-1.catalyst.internal:6379
+        - redis-3-us-east-1.catalyst.internal:6379
+      sentinel_enabled: true
+      pool_size: 100
+    kafka:
+      brokers:
+        - kafka-1-us-east-1.catalyst.internal:9092
+        - kafka-2-us-east-1.catalyst.internal:9092
+        - kafka-3-us-east-1.catalyst.internal:9092
+      replication_factor: 3
+    capacity:
+      max_tps: 50000
+      max_concurrent_connections: 10000
+    geo_coordinates:
+      latitude: 37.478400
+      longitude: -76.453400
+
+  us-west-2:
+    name: US West (Oregon)
+    primary: false
+    provider: aws
+    availability_zones:
+      - us-west-2a
+      - us-west-2b
+      - us-west-2c
+    endpoints:
+      api: https://api-us-west-2.catalyst.example.com
+      grpc: grpc-us-west-2.catalyst.example.com:9090
+      websocket: wss://ws-us-west-2.catalyst.example.com
+    database:
+      primary: postgres-primary-us-west-2.catalyst.internal:5432
+      replicas:
+        - postgres-replica-1-us-west-2.catalyst.internal:5432
+      max_connections: 200
+      connection_timeout: 5s
+    redis:
+      cluster:
+        - redis-1-us-west-2.catalyst.internal:6379
+        - redis-2-us-west-2.catalyst.internal:6379
+        - redis-3-us-west-2.catalyst.internal:6379
+      sentinel_enabled: true
+      pool_size: 100
+    kafka:
+      brokers:
+        - kafka-1-us-west-2.catalyst.internal:9092
+        - kafka-2-us-west-2.catalyst.internal:9092
+        - kafka-3-us-west-2.catalyst.internal:9092
+      replication_factor: 3
+    capacity:
+      max_tps: 50000
+      max_concurrent_connections: 10000
+    geo_coordinates:
+      latitude: 45.523300
+      longitude: -122.676500
+
+  eu-west-1:
+    name: EU West (Ireland)
+    primary: false
+    provider: aws
+    availability_zones:
+      - eu-west-1a
+      - eu-west-1b
+      - eu-west-1c
+    endpoints:
+      api: https://api-eu-west-1.catalyst.example.com
+      grpc: grpc-eu-west-1.catalyst.example.com:9090
+      websocket: wss://ws-eu-west-1.catalyst.example.com
+    database:
+      primary: postgres-primary-eu-west-1.catalyst.internal:5432
+      replicas:
+        - postgres-replica-1-eu-west-1.catalyst.internal:5432
+      max_connections: 150
+      connection_timeout: 5s
+    redis:
+      cluster:
+        - redis-1-eu-west-1.catalyst.internal:6379
+        - redis-2-eu-west-1.catalyst.internal:6379
+        - redis-3-eu-west-1.catalyst.internal:6379
+      sentinel_enabled: true
+      pool_size: 80
+    kafka:
+      brokers:
+        - kafka-1-eu-west-1.catalyst.internal:9092
+        - kafka-2-eu-west-1.catalyst.internal:9092
+      replication_factor: 2
+    capacity:
+      max_tps: 30000
+      max_concurrent_connections: 7000
+    geo_coordinates:
+      latitude: 53.350140
+      longitude: -6.266155
+
+  ap-southeast-1:
+    name: Asia Pacific (Singapore)
+    primary: false
+    provider: aws
+    availability_zones:
+      - ap-southeast-1a
+      - ap-southeast-1b
+      - ap-southeast-1c
+    endpoints:
+      api: https://api-ap-southeast-1.catalyst.example.com
+      grpc: grpc-ap-southeast-1.catalyst.example.com:9090
+      websocket: wss://ws-ap-southeast-1.catalyst.example.com
+    database:
+      primary: postgres-primary-ap-southeast-1.catalyst.internal:5432
+      replicas:
+        - postgres-replica-1-ap-southeast-1.catalyst.internal:5432
+      max_connections: 150
+      connection_timeout: 5s
+    redis:
+      cluster:
+        - redis-1-ap-southeast-1.catalyst.internal:6379
+        - redis-2-ap-southeast-1.catalyst.internal:6379
+      sentinel_enabled: true
+      pool_size: 80
+    kafka:
+      brokers:
+        - kafka-1-ap-southeast-1.catalyst.internal:9092
+        - kafka-2-ap-southeast-1.catalyst.internal:9092
+      replication_factor: 2
+    capacity:
+      max_tps: 30000
+      max_concurrent_connections: 7000
+    geo_coordinates:
+      latitude: 1.352083
+      longitude: 103.819839
+
+routing_rules:
+  strategy: latency-based  # Options: latency-based, geo-proximity, weighted
+
+  geo_proximity:
+    # Route based on client location
+    enabled: true
+    fallback_region: us-east-1
+
+  latency_based:
+    # Route to region with lowest latency
+    enabled: true
+    measurement_interval: 60s
+    samples_per_check: 3
+
+  weighted:
+    # Weighted routing for traffic distribution
+    enabled: false
+    weights:
+      us-east-1: 40
+      us-west-2: 30
+      eu-west-1: 20
+      ap-southeast-1: 10
+
+  failover:
+    # Automatic failover configuration
+    enabled: true
+    health_check_interval: 10s
+    unhealthy_threshold: 3
+    healthy_threshold: 2
+    timeout: 5s
+
+cross_region_replication:
+  enabled: true
+  strategy: async  # Options: sync, async, eventually-consistent
+
+  database:
+    method: streaming_replication
+    lag_threshold: 5s  # Alert if lag exceeds threshold
+    conflict_resolution: last-write-wins
+
+  cache:
+    method: pub_sub
+    ttl: 300s
+    invalidation_strategy: broadcast
+
+  messaging:
+    method: kafka_mirroring
+    topics:
+      - vas.orchestration
+      - vas.messaging
+      - vas.compliance
+    replication_factor: 2
+
+data_sovereignty:
+  # GDPR and data residency compliance
+  eu_data_residency:
+    enabled: true
+    regions: [eu-west-1]
+    no_cross_border_transfer: true
+
+  apac_data_residency:
+    enabled: true
+    regions: [ap-southeast-1]
+
+  compliance:
+    gdpr: true
+    ccpa: true
+    hipaa: false
+
+performance_optimization:
+  connection_pooling:
+    enabled: true
+    min_connections: 10
+    max_connections: 100
+    connection_lifetime: 3600s
+    idle_timeout: 300s
+
+  caching:
+    enabled: true
+    default_ttl: 900s
+    max_entries: 100000
+    eviction_policy: lru
+
+  rate_limiting:
+    enabled: true
+    global_limit: 100000  # requests per second
+    per_tenant_limit: 1000
+    burst_size: 200
+
+  circuit_breaker:
+    enabled: true
+    failure_threshold: 5
+    success_threshold: 2
+    timeout: 60s
+    half_open_requests: 3
+
+monitoring:
+  metrics:
+    enabled: true
+    export_interval: 15s
+    retention: 30d
+
+  tracing:
+    enabled: true
+    sample_rate: 0.1  # 10% sampling
+    exporter: jaeger
+
+  logging:
+    enabled: true
+    level: info
+    format: json
+    retention: 7d
+
+alerts:
+  region_failure:
+    enabled: true
+    channels: [slack, pagerduty, email]
+
+  high_latency:
+    threshold: 100ms  # P99
+    enabled: true
+    channels: [slack]
+
+  capacity_warning:
+    threshold: 80  # percentage
+    enabled: true
+    channels: [slack, email]
+
+  replication_lag:
+    threshold: 10s
+    enabled: true
+    channels: [pagerduty, slack]
