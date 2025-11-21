@@ -1,0 +1,463 @@
+# Distributed Tracing Configuration with Jaeger + OpenTelemetry
+# Provides end-to-end visibility across 100+ microservices
+
+---
+# Jaeger All-in-One Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jaeger
+  namespace: catalyst-prod
+  labels:
+    app: jaeger
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: jaeger
+  template:
+    metadata:
+      labels:
+        app: jaeger
+    spec:
+      containers:
+      - name: jaeger
+        image: jaegertracing/all-in-one:latest
+        env:
+        - name: COLLECTOR_ZIPKIN_HOST_PORT
+          value: ":9411"
+        - name: COLLECTOR_OTLP_ENABLED
+          value: "true"
+        - name: SPAN_STORAGE_TYPE
+          value: elasticsearch
+        - name: ES_SERVER_URLS
+          value: http://elasticsearch:9200
+        - name: ES_NUM_SHARDS
+          value: "5"
+        - name: ES_NUM_REPLICAS
+          value: "2"
+        - name: SAMPLING_STRATEGIES_FILE
+          value: /etc/jaeger/sampling-strategies.json
+        ports:
+        - containerPort: 5775
+          protocol: UDP
+        - containerPort: 6831
+          protocol: UDP
+        - containerPort: 6832
+          protocol: UDP
+        - containerPort: 5778
+          protocol: TCP
+        - containerPort: 16686
+          protocol: TCP
+        - containerPort: 14250
+          protocol: TCP
+        - containerPort: 14268
+          protocol: TCP
+        - containerPort: 14269
+          protocol: TCP
+        - containerPort: 9411
+          protocol: TCP
+        - containerPort: 4317
+          protocol: TCP # OTLP gRPC
+        - containerPort: 4318
+          protocol: TCP # OTLP HTTP
+        volumeMounts:
+        - name: sampling-config
+          mountPath: /etc/jaeger
+        resources:
+          requests:
+            cpu: 500m
+            memory: 1Gi
+          limits:
+            cpu: 2000m
+            memory: 4Gi
+      volumes:
+      - name: sampling-config
+        configMap:
+          name: jaeger-sampling-config
+
+---
+# Jaeger Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: jaeger
+  namespace: catalyst-prod
+spec:
+  type: ClusterIP
+  ports:
+  - port: 5775
+    targetPort: 5775
+    protocol: UDP
+    name: zipkin-compact
+  - port: 6831
+    targetPort: 6831
+    protocol: UDP
+    name: jaeger-compact
+  - port: 6832
+    targetPort: 6832
+    protocol: UDP
+    name: jaeger-binary
+  - port: 5778
+    targetPort: 5778
+    protocol: TCP
+    name: config
+  - port: 16686
+    targetPort: 16686
+    protocol: TCP
+    name: ui
+  - port: 14250
+    targetPort: 14250
+    protocol: TCP
+    name: grpc
+  - port: 14268
+    targetPort: 14268
+    protocol: TCP
+    name: http
+  - port: 9411
+    targetPort: 9411
+    protocol: TCP
+    name: zipkin
+  - port: 4317
+    targetPort: 4317
+    protocol: TCP
+    name: otlp-grpc
+  - port: 4318
+    targetPort: 4318
+    protocol: TCP
+    name: otlp-http
+  selector:
+    app: jaeger
+
+---
+# Jaeger Sampling Configuration
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: jaeger-sampling-config
+  namespace: catalyst-prod
+data:
+  sampling-strategies.json: |
+    {
+      "service_strategies": [
+        {
+          "service": "ocs-service",
+          "type": "probabilistic",
+          "param": 1.0
+        },
+        {
+          "service": "sdp-core",
+          "type": "probabilistic",
+          "param": 0.5
+        },
+        {
+          "service": "umh-core",
+          "type": "probabilistic",
+          "param": 0.3
+        }
+      ],
+      "default_strategy": {
+        "type": "probabilistic",
+        "param": 0.1
+      }
+    }
+
+---
+# OpenTelemetry Collector
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otel-collector-config
+  namespace: catalyst-prod
+data:
+  otel-collector-config.yaml: |
+    receivers:
+      otlp:
+        protocols:
+          grpc:
+            endpoint: 0.0.0.0:4317
+          http:
+            endpoint: 0.0.0.0:4318
+      prometheus:
+        config:
+          scrape_configs:
+          - job_name: 'otel-collector'
+            scrape_interval: 10s
+            static_configs:
+            - targets: ['localhost:8888']
+
+    processors:
+      batch:
+        timeout: 10s
+        send_batch_size: 1024
+
+      memory_limiter:
+        check_interval: 1s
+        limit_mib: 4000
+        spike_limit_mib: 800
+
+      resource:
+        attributes:
+        - key: cluster.name
+          value: catalyst-prod
+          action: upsert
+        - key: deployment.environment
+          value: production
+          action: upsert
+
+      # Tail sampling for intelligent trace selection
+      tail_sampling:
+        decision_wait: 10s
+        num_traces: 100
+        expected_new_traces_per_sec: 10
+        policies:
+          - name: errors-policy
+            type: status_code
+            status_code:
+              status_codes:
+                - ERROR
+          - name: latency-policy
+            type: latency
+            latency:
+              threshold_ms: 1000
+          - name: probabilistic-policy
+            type: probabilistic
+            probabilistic:
+              sampling_percentage: 10
+          - name: rate-limiting-policy
+            type: rate_limiting
+            rate_limiting:
+              spans_per_second: 1000
+
+      # Span metrics for RED metrics
+      spanmetrics:
+        metrics_exporter: prometheus
+        latency_histogram_buckets: [2ms, 5ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2s, 5s]
+        dimensions:
+          - name: http.method
+          - name: http.status_code
+          - name: service.name
+
+    exporters:
+      jaeger:
+        endpoint: jaeger:14250
+        tls:
+          insecure: true
+
+      prometheus:
+        endpoint: "0.0.0.0:8889"
+
+      logging:
+        loglevel: debug
+
+      otlp/elastic:
+        endpoint: elasticsearch:9200
+        tls:
+          insecure: true
+
+    extensions:
+      health_check:
+        endpoint: :13133
+      pprof:
+        endpoint: :1777
+      zpages:
+        endpoint: :55679
+
+    service:
+      extensions: [health_check, pprof, zpages]
+      pipelines:
+        traces:
+          receivers: [otlp]
+          processors: [memory_limiter, batch, resource, tail_sampling, spanmetrics]
+          exporters: [jaeger, logging]
+        metrics:
+          receivers: [otlp, prometheus]
+          processors: [memory_limiter, batch, resource]
+          exporters: [prometheus, logging]
+        logs:
+          receivers: [otlp]
+          processors: [memory_limiter, batch, resource]
+          exporters: [logging, otlp/elastic]
+
+---
+# OpenTelemetry Collector Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: otel-collector
+  namespace: catalyst-prod
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: otel-collector
+  template:
+    metadata:
+      labels:
+        app: otel-collector
+    spec:
+      containers:
+      - name: otel-collector
+        image: otel/opentelemetry-collector-contrib:latest
+        args:
+        - "--config=/etc/otel/otel-collector-config.yaml"
+        ports:
+        - containerPort: 4317 # OTLP gRPC
+        - containerPort: 4318 # OTLP HTTP
+        - containerPort: 8888 # Prometheus metrics
+        - containerPort: 8889 # Prometheus exporter
+        - containerPort: 13133 # Health check
+        - containerPort: 55679 # ZPages
+        volumeMounts:
+        - name: config
+          mountPath: /etc/otel
+        resources:
+          requests:
+            cpu: 500m
+            memory: 1Gi
+          limits:
+            cpu: 2000m
+            memory: 4Gi
+      volumes:
+      - name: config
+        configMap:
+          name: otel-collector-config
+
+---
+# OpenTelemetry Collector Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: otel-collector
+  namespace: catalyst-prod
+spec:
+  type: ClusterIP
+  ports:
+  - port: 4317
+    targetPort: 4317
+    protocol: TCP
+    name: otlp-grpc
+  - port: 4318
+    targetPort: 4318
+    protocol: TCP
+    name: otlp-http
+  - port: 8888
+    targetPort: 8888
+    protocol: TCP
+    name: metrics
+  - port: 8889
+    targetPort: 8889
+    protocol: TCP
+    name: prometheus
+  selector:
+    app: otel-collector
+
+---
+# Grafana for Visualization
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-datasources
+  namespace: catalyst-prod
+data:
+  datasources.yaml: |
+    apiVersion: 1
+    datasources:
+    - name: Prometheus
+      type: prometheus
+      access: proxy
+      url: http://prometheus:9090
+      isDefault: true
+      jsonData:
+        timeInterval: 5s
+
+    - name: Jaeger
+      type: jaeger
+      access: proxy
+      url: http://jaeger:16686
+      jsonData:
+        tracesToLogs:
+          datasourceUid: 'loki'
+        nodeGraph:
+          enabled: true
+
+    - name: Loki
+      type: loki
+      access: proxy
+      url: http://loki:3100
+      jsonData:
+        derivedFields:
+          - datasourceUid: jaeger
+            matcherRegex: "traceID=(\\w+)"
+            name: TraceID
+            url: "$${__value.raw}"
+
+---
+# ServiceMonitor for Prometheus scraping
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: catalyst-services
+  namespace: catalyst-prod
+spec:
+  selector:
+    matchLabels:
+      monitoring: enabled
+  endpoints:
+  - port: metrics
+    interval: 10s
+    path: /metrics
+    scheme: http
+
+---
+# TraceConfig Custom Resource
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trace-config
+  namespace: catalyst-prod
+data:
+  config.yaml: |
+    # OpenTelemetry SDK configuration
+    tracing:
+      enabled: true
+      sampling_rate: 1.0  # 100% for critical services
+      exporters:
+        - type: otlp
+          endpoint: otel-collector:4317
+          protocol: grpc
+
+      # Trace context propagation
+      propagators:
+        - tracecontext
+        - baggage
+        - b3
+
+      # Service graph generation
+      service_graph:
+        enabled: true
+        dimensions:
+          - service.name
+          - service.namespace
+          - deployment.environment
+
+      # Span attributes
+      resource_attributes:
+        service.name: ${SERVICE_NAME}
+        service.version: ${SERVICE_VERSION}
+        deployment.environment: production
+        k8s.cluster.name: catalyst-prod
+        k8s.namespace.name: ${NAMESPACE}
+        k8s.pod.name: ${POD_NAME}
+        k8s.node.name: ${NODE_NAME}
+
+      # Instrumentation
+      auto_instrumentation:
+        enabled: true
+        libraries:
+          - http
+          - grpc
+          - sql
+          - redis
+          - kafka
+          - mongodb
