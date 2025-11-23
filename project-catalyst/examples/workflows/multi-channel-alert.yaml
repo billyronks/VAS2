@@ -1,0 +1,243 @@
+# Multi-Channel Critical Alert Workflow
+# Sends alerts via WhatsApp, SMS, Email, and Telegram when critical event occurs
+
+name: Multi-Channel Critical Alert
+description: Send critical alerts across all channels
+version: 1.0.0
+tags:
+  - alerts
+  - monitoring
+  - multi-channel
+
+nodes:
+  # Webhook trigger for critical events
+  - id: alert_trigger
+    type: webhook
+    name: Critical Event Webhook
+    config:
+      method: POST
+      path: /webhooks/critical-alert
+      auth_required: true
+
+  # Validate severity
+  - id: check_severity
+    type: condition
+    name: Check Alert Severity
+    config:
+      conditions:
+        - field: "{{alert_trigger.severity}}"
+          operator: in
+          value: ["critical", "high"]
+
+  # Enrich alert data
+  - id: enrich_alert
+    type: transform
+    name: Enrich Alert Data
+    config:
+      script: |
+        const alert = input.alert_trigger;
+        const timestamp = new Date().toISOString();
+
+        return {
+          title: alert.title || 'Critical Alert',
+          message: alert.message,
+          severity: alert.severity,
+          source: alert.source || 'Unknown',
+          timestamp: timestamp,
+
+          // Format for different channels
+          short_message: `🚨 ${alert.title}\n${alert.message}`,
+          email_subject: `[${alert.severity.toUpperCase()}] ${alert.title}`,
+          email_body: `
+            <h2 style="color: #d32f2f;">Critical Alert</h2>
+            <p><strong>Title:</strong> ${alert.title}</p>
+            <p><strong>Severity:</strong> ${alert.severity}</p>
+            <p><strong>Source:</strong> ${alert.source}</p>
+            <p><strong>Time:</strong> ${timestamp}</p>
+            <p><strong>Message:</strong></p>
+            <p>${alert.message}</p>
+          `,
+
+          // On-call team contacts
+          oncall_phone: process.env.ONCALL_PHONE || '+1234567890',
+          oncall_email: process.env.ONCALL_EMAIL || 'oncall@example.com',
+          oncall_telegram: process.env.ONCALL_TELEGRAM || '@oncall'
+        };
+
+  # Send WhatsApp alert
+  - id: send_whatsapp
+    type: whatsapp_send
+    name: Send WhatsApp Alert
+    config:
+      to: "{{enrich_alert.oncall_phone}}"
+      message: "{{enrich_alert.short_message}}"
+
+  # Send SMS alert
+  - id: send_sms
+    type: sms_send
+    name: Send SMS Alert
+    config:
+      to: "{{enrich_alert.oncall_phone}}"
+      message: "{{enrich_alert.short_message}}"
+
+  # Send email alert
+  - id: send_email
+    type: email_send
+    name: Send Email Alert
+    config:
+      to: "{{enrich_alert.oncall_email}}"
+      subject: "{{enrich_alert.email_subject}}"
+      html: "{{enrich_alert.email_body}}"
+      priority: high
+
+  # Send Telegram alert
+  - id: send_telegram
+    type: telegram_send
+    name: Send Telegram Alert
+    config:
+      chat_id: "{{enrich_alert.oncall_telegram}}"
+      message: "{{enrich_alert.short_message}}"
+      parse_mode: Markdown
+
+  # Create incident ticket
+  - id: create_ticket
+    type: http_request
+    name: Create Incident Ticket
+    config:
+      url: "{{env.TICKETING_API}}/incidents"
+      method: POST
+      headers:
+        Authorization: "Bearer {{env.TICKETING_API_KEY}}"
+      body:
+        title: "{{enrich_alert.title}}"
+        description: "{{enrich_alert.message}}"
+        severity: "{{enrich_alert.severity}}"
+        source: "{{enrich_alert.source}}"
+        status: open
+
+  # Log to monitoring system
+  - id: log_alert
+    type: http_request
+    name: Log to Monitoring
+    config:
+      url: "{{env.MONITORING_API}}/alerts"
+      method: POST
+      body:
+        timestamp: "{{enrich_alert.timestamp}}"
+        title: "{{enrich_alert.title}}"
+        message: "{{enrich_alert.message}}"
+        severity: "{{enrich_alert.severity}}"
+        channels_notified:
+          - whatsapp
+          - sms
+          - email
+          - telegram
+
+  # Aggregate results
+  - id: aggregate_results
+    type: transform
+    name: Aggregate Notification Results
+    config:
+      script: |
+        return {
+          alert_id: input.create_ticket.ticket_id,
+          notifications_sent: {
+            whatsapp: input.send_whatsapp.success,
+            sms: input.send_sms.success,
+            email: input.send_email.success,
+            telegram: input.send_telegram.success
+          },
+          all_sent:
+            input.send_whatsapp.success &&
+            input.send_sms.success &&
+            input.send_email.success &&
+            input.send_telegram.success
+        };
+
+  # Send confirmation
+  - id: send_confirmation
+    type: webhook_response
+    name: Send Response
+    config:
+      status: 200
+      body:
+        success: true
+        alert_id: "{{aggregate_results.alert_id}}"
+        channels: "{{aggregate_results.notifications_sent}}"
+
+edges:
+  # Main flow
+  - id: e1
+    source: alert_trigger
+    target: check_severity
+
+  - id: e2
+    source: check_severity
+    target: enrich_alert
+    label: critical
+
+  # Parallel notifications
+  - id: e3
+    source: enrich_alert
+    target: send_whatsapp
+
+  - id: e4
+    source: enrich_alert
+    target: send_sms
+
+  - id: e5
+    source: enrich_alert
+    target: send_email
+
+  - id: e6
+    source: enrich_alert
+    target: send_telegram
+
+  - id: e7
+    source: enrich_alert
+    target: create_ticket
+
+  # Aggregate after all notifications
+  - id: e8
+    source: send_whatsapp
+    target: aggregate_results
+
+  - id: e9
+    source: send_sms
+    target: aggregate_results
+
+  - id: e10
+    source: send_email
+    target: aggregate_results
+
+  - id: e11
+    source: send_telegram
+    target: aggregate_results
+
+  - id: e12
+    source: create_ticket
+    target: aggregate_results
+
+  # Log and respond
+  - id: e13
+    source: aggregate_results
+    target: log_alert
+
+  - id: e14
+    source: aggregate_results
+    target: send_confirmation
+
+variables:
+  ONCALL_PHONE: "+1234567890"
+  ONCALL_EMAIL: "oncall@example.com"
+  ONCALL_TELEGRAM: "@oncall"
+  TICKETING_API: "https://api.ticketing.example.com"
+  TICKETING_API_KEY: "your-api-key"
+  MONITORING_API: "https://api.monitoring.example.com"
+
+settings:
+  timeout: 30000
+  max_retries: 3
+  retry_delay: 2000
+  concurrency_mode: parallel  # Send all notifications simultaneously
+  error_handling: continue  # Continue even if one channel fails

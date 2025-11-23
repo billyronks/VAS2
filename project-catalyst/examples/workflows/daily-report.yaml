@@ -1,0 +1,218 @@
+# Daily Sales Report Workflow
+# Generates and sends daily sales report via email
+
+name: Daily Sales Report
+description: Generate and email daily sales report at 9 AM
+version: 1.0.0
+tags:
+  - reporting
+  - automation
+  - email
+
+nodes:
+  # Schedule trigger - runs daily at 9 AM
+  - id: schedule
+    type: schedule
+    name: Daily at 9 AM
+    config:
+      cron: "0 9 * * *"
+      timezone: "America/New_York"
+
+  # Fetch sales data from database
+  - id: fetch_sales
+    type: db_query
+    name: Fetch Yesterday's Sales
+    config:
+      database: "postgres_main"
+      query: |
+        SELECT
+          DATE(created_at) as date,
+          COUNT(*) as total_orders,
+          SUM(amount) as total_revenue,
+          AVG(amount) as avg_order_value,
+          COUNT(DISTINCT customer_id) as unique_customers
+        FROM orders
+        WHERE created_at >= CURRENT_DATE - INTERVAL '1 day'
+          AND created_at < CURRENT_DATE
+        GROUP BY DATE(created_at)
+
+  # Fetch top products
+  - id: fetch_top_products
+    type: db_query
+    name: Fetch Top Products
+    config:
+      database: "postgres_main"
+      query: |
+        SELECT
+          p.name as product_name,
+          COUNT(*) as orders,
+          SUM(oi.quantity) as units_sold,
+          SUM(oi.amount) as revenue
+        FROM order_items oi
+        JOIN products p ON p.id = oi.product_id
+        WHERE oi.created_at >= CURRENT_DATE - INTERVAL '1 day'
+          AND oi.created_at < CURRENT_DATE
+        GROUP BY p.id, p.name
+        ORDER BY revenue DESC
+        LIMIT 10
+
+  # Transform data for report
+  - id: prepare_report
+    type: transform
+    name: Format Report Data
+    config:
+      script: |
+        const sales = input.fetch_sales[0] || {};
+        const products = input.fetch_top_products || [];
+
+        const formatCurrency = (amount) => {
+          return new Intl.NumberFormat('en-US', {
+            style: 'currency',
+            currency: 'USD'
+          }).format(amount);
+        };
+
+        const reportDate = new Date();
+        reportDate.setDate(reportDate.getDate() - 1);
+
+        let html = `
+          <h1>Daily Sales Report</h1>
+          <h2>${reportDate.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</h2>
+
+          <h3>Summary</h3>
+          <table border="1" cellpadding="10">
+            <tr>
+              <td><strong>Total Orders</strong></td>
+              <td>${sales.total_orders || 0}</td>
+            </tr>
+            <tr>
+              <td><strong>Total Revenue</strong></td>
+              <td>${formatCurrency(sales.total_revenue || 0)}</td>
+            </tr>
+            <tr>
+              <td><strong>Average Order Value</strong></td>
+              <td>${formatCurrency(sales.avg_order_value || 0)}</td>
+            </tr>
+            <tr>
+              <td><strong>Unique Customers</strong></td>
+              <td>${sales.unique_customers || 0}</td>
+            </tr>
+          </table>
+
+          <h3>Top 10 Products</h3>
+          <table border="1" cellpadding="10">
+            <tr>
+              <th>Product</th>
+              <th>Orders</th>
+              <th>Units Sold</th>
+              <th>Revenue</th>
+            </tr>
+        `;
+
+        products.forEach(p => {
+          html += `
+            <tr>
+              <td>${p.product_name}</td>
+              <td>${p.orders}</td>
+              <td>${p.units_sold}</td>
+              <td>${formatCurrency(p.revenue)}</td>
+            </tr>
+          `;
+        });
+
+        html += `</table>`;
+
+        return {
+          subject: `Daily Sales Report - ${reportDate.toLocaleDateString()}`,
+          html: html,
+          total_revenue: sales.total_revenue || 0
+        };
+
+  # Send email report
+  - id: send_email
+    type: email_send
+    name: Send Report Email
+    config:
+      to:
+        - sales@example.com
+        - management@example.com
+      subject: "{{prepare_report.subject}}"
+      html: "{{prepare_report.html}}"
+      from: reports@example.com
+
+  # Log to Slack if high revenue
+  - id: check_revenue
+    type: condition
+    name: Check if High Revenue Day
+    config:
+      conditions:
+        - field: "{{prepare_report.total_revenue}}"
+          operator: greater_than
+          value: 10000
+
+  - id: send_slack
+    type: http_request
+    name: Send Slack Notification
+    config:
+      url: "{{env.SLACK_WEBHOOK_URL}}"
+      method: POST
+      body:
+        text: "🎉 Great news! Yesterday's revenue was {{prepare_report.total_revenue | currency}}!"
+
+  # Update metrics in database
+  - id: save_metrics
+    type: db_insert
+    name: Save Daily Metrics
+    config:
+      database: "postgres_main"
+      table: "daily_metrics"
+      data:
+        date: "{{fetch_sales[0].date}}"
+        total_orders: "{{fetch_sales[0].total_orders}}"
+        total_revenue: "{{fetch_sales[0].total_revenue}}"
+        avg_order_value: "{{fetch_sales[0].avg_order_value}}"
+        unique_customers: "{{fetch_sales[0].unique_customers}}"
+
+edges:
+  - id: e1
+    source: schedule
+    target: fetch_sales
+
+  - id: e2
+    source: schedule
+    target: fetch_top_products
+
+  - id: e3
+    source: fetch_sales
+    target: prepare_report
+
+  - id: e4
+    source: fetch_top_products
+    target: prepare_report
+
+  - id: e5
+    source: prepare_report
+    target: send_email
+
+  - id: e6
+    source: prepare_report
+    target: check_revenue
+
+  - id: e7
+    source: check_revenue
+    target: send_slack
+    label: high_revenue
+
+  - id: e8
+    source: send_email
+    target: save_metrics
+
+variables:
+  # Environment-specific settings
+  SLACK_WEBHOOK_URL: "https://hooks.slack.com/services/YOUR/WEBHOOK/URL"
+
+settings:
+  timeout: 60000  # 60 seconds
+  max_retries: 2
+  concurrency_mode: parallel  # Fetch sales and products in parallel
+  error_handling: rollback
