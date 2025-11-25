@@ -1,0 +1,606 @@
+# Kubernetes High Availability Configuration
+# Active-Active 1+1 Deployment on 2 Physical Servers
+
+---
+# Namespace with resource quotas
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: catalyst-prod
+  labels:
+    name: catalyst-prod
+    environment: production
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: catalyst-quota
+  namespace: catalyst-prod
+spec:
+  hard:
+    requests.cpu: "128"
+    requests.memory: 256Gi
+    limits.cpu: "256"
+    limits.memory: 512Gi
+    persistentvolumeclaims: "100"
+
+---
+# Node Affinity and Anti-Affinity Rules
+# This ensures pods are spread across physical servers
+
+# OCS Service with strict anti-affinity
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ocs-service
+  namespace: catalyst-prod
+  labels:
+    app: ocs-service
+    tier: critical
+spec:
+  replicas: 2  # One per physical server
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: ocs-service
+  template:
+    metadata:
+      labels:
+        app: ocs-service
+        tier: critical
+    spec:
+      # Anti-affinity: Never schedule on same physical host
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+          - labelSelector:
+              matchExpressions:
+              - key: app
+                operator: In
+                values:
+                - ocs-service
+            topologyKey: "kubernetes.io/hostname"
+          # Also spread across different physical servers
+          - labelSelector:
+              matchExpressions:
+              - key: app
+                operator: In
+                values:
+                - ocs-service
+            topologyKey: "topology.kubernetes.io/physical-host"
+        # Prefer nodes with better resources
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            preference:
+              matchExpressions:
+              - key: node-role.kubernetes.io/high-performance
+                operator: In
+                values:
+                - "true"
+      # Pin to specific physical servers
+      nodeSelector:
+        deployment-zone: active-active
+      # Tolerate only specific taints
+      tolerations:
+      - key: "catalyst-critical"
+        operator: "Equal"
+        value: "true"
+        effect: "NoSchedule"
+      containers:
+      - name: ocs-service
+        image: ghcr.io/catalyst/ocs-service:latest
+        ports:
+        - containerPort: 8086
+          name: http
+          protocol: TCP
+        - containerPort: 9096
+          name: grpc
+          protocol: TCP
+        - containerPort: 9197
+          name: metrics
+          protocol: TCP
+        env:
+        - name: OCS_DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: database-credentials
+              key: postgres-url
+        - name: OCS_REDIS_URL
+          valueFrom:
+            configMapKeyRef:
+              name: redis-config
+              key: redis-url
+        - name: POD_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        - name: POD_IP
+          valueFrom:
+            fieldRef:
+              fieldPath: status.podIP
+        - name: NODE_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: spec.nodeName
+        resources:
+          requests:
+            cpu: "4"
+            memory: 8Gi
+          limits:
+            cpu: "8"
+            memory: 16Gi
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 8086
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8086
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 2
+        # Graceful shutdown
+        lifecycle:
+          preStop:
+            exec:
+              command: ["/bin/sh", "-c", "sleep 15"]
+      # Ensure fast pod startup
+      priorityClassName: catalyst-critical
+      # DNS for service discovery
+      dnsPolicy: ClusterFirst
+      restartPolicy: Always
+      terminationGracePeriodSeconds: 30
+
+---
+# SDP Core with anti-affinity
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sdp-core
+  namespace: catalyst-prod
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: sdp-core
+  template:
+    metadata:
+      labels:
+        app: sdp-core
+    spec:
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+          - labelSelector:
+              matchExpressions:
+              - key: app
+                operator: In
+                values:
+                - sdp-core
+            topologyKey: "kubernetes.io/hostname"
+          - labelSelector:
+              matchExpressions:
+              - key: app
+                operator: In
+                values:
+                - sdp-core
+            topologyKey: "topology.kubernetes.io/physical-host"
+      nodeSelector:
+        deployment-zone: active-active
+      containers:
+      - name: sdp-core
+        image: ghcr.io/catalyst/sdp-core:latest
+        ports:
+        - containerPort: 8080
+          name: http
+        - containerPort: 9090
+          name: grpc
+        - containerPort: 9191
+          name: metrics
+        resources:
+          requests:
+            cpu: "2"
+            memory: 4Gi
+          limits:
+            cpu: "4"
+            memory: 8Gi
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 5
+
+---
+# SMPP Gateway with anti-affinity
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: smpp-gateway
+  namespace: catalyst-prod
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: smpp-gateway
+  template:
+    metadata:
+      labels:
+        app: smpp-gateway
+        protocol: smpp
+    spec:
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+          - labelSelector:
+              matchExpressions:
+              - key: app
+                operator: In
+                values:
+                - smpp-gateway
+            topologyKey: "kubernetes.io/hostname"
+      containers:
+      - name: smpp-gateway
+        image: ghcr.io/catalyst/smpp-gateway:latest
+        ports:
+        - containerPort: 2775
+          name: smpp
+          protocol: TCP
+        - containerPort: 2776
+          name: smpp-ssl
+          protocol: TCP
+        - containerPort: 9900
+          name: management
+          protocol: TCP
+        env:
+        - name: SMPP_BIND_ADDR
+          value: "0.0.0.0:2775"
+        - name: SMPP_SSL_ENABLED
+          value: "true"
+        - name: SMPP_MAX_CONNECTIONS
+          value: "10000"
+        resources:
+          requests:
+            cpu: "2"
+            memory: 4Gi
+          limits:
+            cpu: "4"
+            memory: 8Gi
+
+---
+# SIGTRAN Gateway with SCTP support
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sigtran-gateway
+  namespace: catalyst-prod
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: sigtran-gateway
+  template:
+    metadata:
+      labels:
+        app: sigtran-gateway
+        protocol: sigtran
+    spec:
+      # SCTP requires host network mode or special CNI
+      hostNetwork: false  # Use Calico with SCTP support
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+          - labelSelector:
+              matchExpressions:
+              - key: app
+                operator: In
+                values:
+                - sigtran-gateway
+            topologyKey: "kubernetes.io/hostname"
+      containers:
+      - name: sigtran-gateway
+        image: ghcr.io/catalyst/sigtran-gateway:latest
+        ports:
+        - containerPort: 2905
+          name: m3ua-sctp
+          protocol: SCTP
+        - containerPort: 2944
+          name: m2ua-sctp
+          protocol: SCTP
+        - containerPort: 2905
+          name: m3ua-tcp
+          protocol: TCP
+        - containerPort: 9901
+          name: management
+          protocol: TCP
+        env:
+        - name: M3UA_LOCAL_IP
+          valueFrom:
+            fieldRef:
+              fieldPath: status.podIP
+        - name: M3UA_SCTP_STREAMS
+          value: "17"  # Standard M3UA streams
+        - name: M3UA_HEARTBEAT
+          value: "30"  # seconds
+        securityContext:
+          capabilities:
+            add:
+            - NET_ADMIN  # Required for SCTP
+        resources:
+          requests:
+            cpu: "2"
+            memory: 4Gi
+          limits:
+            cpu: "4"
+            memory: 8Gi
+
+---
+# Services with session affinity
+
+# OCS Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: ocs-service
+  namespace: catalyst-prod
+  annotations:
+    service.kubernetes.io/topology-aware-hints: "auto"
+spec:
+  type: ClusterIP
+  sessionAffinity: ClientIP
+  sessionAffinityConfig:
+    clientIP:
+      timeoutSeconds: 3600
+  ports:
+  - port: 8086
+    targetPort: 8086
+    name: http
+  - port: 9096
+    targetPort: 9096
+    name: grpc
+  selector:
+    app: ocs-service
+
+---
+# SMPP Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: smpp-gateway
+  namespace: catalyst-prod
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local  # Preserve source IP
+  sessionAffinity: ClientIP
+  sessionAffinityConfig:
+    clientIP:
+      timeoutSeconds: 86400  # 24 hours for SMPP binds
+  ports:
+  - port: 2775
+    targetPort: 2775
+    protocol: TCP
+    name: smpp
+  - port: 2776
+    targetPort: 2776
+    protocol: TCP
+    name: smpp-ssl
+  selector:
+    app: smpp-gateway
+
+---
+# SIGTRAN Service with SCTP
+apiVersion: v1
+kind: Service
+metadata:
+  name: sigtran-gateway
+  namespace: catalyst-prod
+  annotations:
+    metallb.universe.tf/allow-shared-ip: "sigtran-vip"
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local
+  ports:
+  - port: 2905
+    targetPort: 2905
+    protocol: SCTP
+    name: m3ua-sctp
+  - port: 2944
+    targetPort: 2944
+    protocol: SCTP
+    name: m2ua-sctp
+  - port: 2905
+    targetPort: 2905
+    protocol: TCP
+    name: m3ua-tcp
+  selector:
+    app: sigtran-gateway
+
+---
+# PodDisruptionBudget for OCS (critical service)
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: ocs-pdb
+  namespace: catalyst-prod
+spec:
+  minAvailable: 1  # Always keep at least 1 pod running
+  selector:
+    matchLabels:
+      app: ocs-service
+
+---
+# PodDisruptionBudget for SDP
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: sdp-pdb
+  namespace: catalyst-prod
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: sdp-core
+
+---
+# PodDisruptionBudget for SMPP
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: smpp-pdb
+  namespace: catalyst-prod
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: smpp-gateway
+
+---
+# PodDisruptionBudget for SIGTRAN
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: sigtran-pdb
+  namespace: catalyst-prod
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: sigtran-gateway
+
+---
+# NetworkPolicy for security
+
+# Allow only specific ingress
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: catalyst-network-policy
+  namespace: catalyst-prod
+spec:
+  podSelector: {}
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  # Allow from load balancer
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          name: kube-system
+    ports:
+    - protocol: TCP
+      port: 8080
+    - protocol: TCP
+      port: 8086
+    - protocol: TCP
+      port: 2775
+    - protocol: SCTP
+      port: 2905
+  # Allow inter-pod communication
+  - from:
+    - podSelector: {}
+  egress:
+  # Allow DNS
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          name: kube-system
+    ports:
+    - protocol: UDP
+      port: 53
+  # Allow external
+  - to:
+    - namespaceSelector: {}
+
+---
+# Horizontal Pod Autoscaler for OCS
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: ocs-hpa
+  namespace: catalyst-prod
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: ocs-service
+  minReplicas: 2  # Minimum 1 per node
+  maxReplicas: 10  # Maximum 5 per node
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 70
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 80
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies:
+      - type: Percent
+        value: 100
+        periodSeconds: 15
+      - type: Pods
+        value: 2
+        periodSeconds: 15
+      selectPolicy: Max
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+      - type: Percent
+        value: 50
+        periodSeconds: 60
+      - type: Pods
+        value: 1
+        periodSeconds: 60
+      selectPolicy: Min
+
+---
+# ConfigMap for node labels
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: node-labels
+  namespace: catalyst-prod
+data:
+  node1-labels: |
+    kubectl label nodes catalyst-node-01 deployment-zone=active-active
+    kubectl label nodes catalyst-node-01 topology.kubernetes.io/physical-host=server-1
+    kubectl label nodes catalyst-node-01 node-role.kubernetes.io/high-performance=true
+
+  node2-labels: |
+    kubectl label nodes catalyst-node-02 deployment-zone=active-active
+    kubectl label nodes catalyst-node-02 topology.kubernetes.io/physical-host=server-2
+    kubectl label nodes catalyst-node-02 node-role.kubernetes.io/high-performance=true
+
+---
+# Node taints for dedicated workloads
+# Apply with: kubectl taint nodes <node-name> catalyst-critical=true:NoSchedule
