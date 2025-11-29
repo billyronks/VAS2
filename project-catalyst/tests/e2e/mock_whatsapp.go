@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"sync"
+	"time"
 )
 
 // MockWhatsAppServer simulates WhatsApp API
@@ -33,8 +34,9 @@ func NewMockWhatsAppServer() *MockWhatsAppServer {
 
 func (m *MockWhatsAppServer) Start(addr string) error {
 	server := &http.Server{
-		Addr:    addr,
-		Handler: http.HandlerFunc(m.handleRequest),
+		Addr:              addr,
+		Handler:           http.HandlerFunc(m.handleRequest),
+		ReadHeaderTimeout: 5 * time.Second, // Fix G112
 	}
 
 	go func() {
@@ -52,19 +54,25 @@ func (m *MockWhatsAppServer) handleRequest(w http.ResponseWriter, r *http.Reques
 	// Log request
 	var body map[string]interface{}
 	if r.Body != nil {
-		json.NewDecoder(r.Body).Decode(&body)
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			// Fix G104: Handle error
+			fmt.Printf("Failed to decode body: %v\n", err)
+		}
 	}
 	m.messages = append(m.messages, body)
 
 	// Respond success
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(map[string]interface{}{
+	if err := json.NewEncoder(w).Encode(map[string]interface{}{
 		"messaging_product": "whatsapp",
 		"messages": []map[string]interface{}{
 			{"id": "wamid.test"},
 		},
-	})
+	}); err != nil {
+		// Fix G104: Handle error
+		fmt.Printf("Failed to encode response: %v\n", err)
+	}
 }
 
 func (m *MockWhatsAppServer) GetMessages() []map[string]interface{} {

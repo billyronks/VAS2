@@ -18,12 +18,12 @@ type RedisCache struct {
 
 // Config holds Redis configuration
 type Config struct {
-	URL            string
-	Prefix         string
-	DefaultTTL     time.Duration
-	MaxRetries     int
-	PoolSize       int
-	MinIdleConns   int
+	URL             string
+	Prefix          string
+	DefaultTTL      time.Duration
+	MaxRetries      int
+	PoolSize        int
+	MinIdleConns    int
 	ConnMaxIdleTime time.Duration
 }
 
@@ -250,24 +250,35 @@ func (c *RedisCache) prefixedKey(key string) string {
 
 // Pipeline operations for batch updates
 type Pipeline struct {
-	pipe redis.Pipeliner
+	pipe   redis.Pipeliner
+	prefix string
 }
 
 // Pipeline creates a new pipeline for batch operations
 func (c *RedisCache) Pipeline() *Pipeline {
 	return &Pipeline{
-		pipe: c.client.Pipeline(),
+		pipe:   c.client.Pipeline(),
+		prefix: c.prefix,
 	}
+}
+
+// prefixedKey adds the configured prefix to a key
+func (p *Pipeline) prefixedKey(key string) string {
+	if p.prefix == "" {
+		return key
+	}
+	return fmt.Sprintf("%s:%s", p.prefix, key)
 }
 
 // Set adds a set operation to the pipeline
 func (p *Pipeline) Set(ctx context.Context, key string, v interface{}, ttl time.Duration) error {
+	fullKey := p.prefixedKey(key)
 	data, err := json.Marshal(v)
 	if err != nil {
 		return fmt.Errorf("failed to marshal value: %w", err)
 	}
 
-	p.pipe.Set(ctx, key, data, ttl)
+	p.pipe.Set(ctx, fullKey, data, ttl)
 	return nil
 }
 

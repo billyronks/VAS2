@@ -5,6 +5,17 @@ global:
   jwtIssuer: catalyst-idp
   allowedAudiences: "console,automation"
 
+dbaas:
+  enabled: true
+  tenantId: catalyst-tenant
+  region: lagos
+  tier: development
+  nodes: 1
+  yugabyte:
+    version: 2.18.0
+  valkey:
+    version: 7.2.0
+
 sdpCore:
   image: sdp-core:latest
   replicas: 2
