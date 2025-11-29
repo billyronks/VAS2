@@ -1,0 +1,107 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    environment: 'multi-tenant-dev'
+    cluster: 'catalyst-platform'
+
+scrape_configs:
+  # YugabyteDB Metrics
+  - job_name: 'yugabytedb-masters'
+    static_configs:
+      - targets: ['yugabytedb:7000']
+        labels:
+          service: 'yugabytedb'
+          component: 'master'
+
+  - job_name: 'yugabytedb-tservers'
+    static_configs:
+      - targets: ['yugabytedb:9000']
+        labels:
+          service: 'yugabytedb'
+          component: 'tserver'
+
+  # ScyllaDB Metrics
+  - job_name: 'scylladb'
+    static_configs:
+      - targets: ['scylladb:9180']
+        labels:
+          service: 'scylladb'
+          datacenter: 'dc1'
+
+  # Dragonflydb Metrics (Redis exporter format)
+  - job_name: 'dragonflydb'
+    static_configs:
+      - targets: ['dragonflydb:6379']
+        labels:
+          service: 'dragonflydb'
+          cache_tier: 'l1'
+
+  # MongoDB Metrics (requires mongodb_exporter)
+  - job_name: 'mongodb'
+    static_configs:
+      - targets: ['mongodb:9216']
+        labels:
+          service: 'mongodb'
+          replica_set: 'rs0'
+
+  # Kafka Metrics (JMX exporter)
+  - job_name: 'kafka'
+    static_configs:
+      - targets: ['kafka:9308']
+        labels:
+          service: 'kafka'
+          broker_id: '0'
+
+  # Application Services
+  - job_name: 'sdp-core'
+    static_configs:
+      - targets: ['sdp-core:9100']
+        labels:
+          service: 'sdp-core'
+          team: 'platform'
+
+  - job_name: 'umh-core'
+    static_configs:
+      - targets: ['umh-core:9101']
+        labels:
+          service: 'umh-core'
+          team: 'messaging'
+
+  - job_name: 'firewall-service'
+    static_configs:
+      - targets: ['firewall-service:9102']
+        labels:
+          service: 'firewall-service'
+          team: 'security'
+
+  - job_name: 'interactive-gateway'
+    static_configs:
+      - targets: ['interactive-gateway:9103']
+        labels:
+          service: 'interactive-gateway'
+          team: 'platform'
+
+  - job_name: 'compliance-service'
+    static_configs:
+      - targets: ['compliance-service:9104']
+        labels:
+          service: 'compliance-service'
+          team: 'compliance'
+
+  - job_name: 'messaging-hub'
+    static_configs:
+      - targets: ['messaging-hub:9105']
+        labels:
+          service: 'messaging-hub'
+          team: 'messaging'
+
+# Alerting rules
+rule_files:
+  - '/etc/prometheus/alerts/*.yml'
+
+# Alert manager configuration
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ['alertmanager:9093']

@@ -1,0 +1,103 @@
+# WhatsApp Notification Workflow
+# Sends WhatsApp message when a form is submitted
+
+name: WhatsApp Notification
+description: Send WhatsApp message on form submission
+version: 1.0.0
+tags:
+  - messaging
+  - whatsapp
+  - notification
+
+nodes:
+  # Webhook trigger - receives form submission
+  - id: form_trigger
+    type: webhook
+    name: Form Submission Webhook
+    config:
+      method: POST
+      path: /webhooks/form-submit
+      auth_required: true
+
+  # Validate input data
+  - id: validate
+    type: condition
+    name: Validate Input
+    config:
+      conditions:
+        - field: "{{form_trigger.phone}}"
+          operator: matches
+          value: "^\\+[1-9]\\d{1,14}$"
+        - field: "{{form_trigger.name}}"
+          operator: not_empty
+
+  # Transform data for WhatsApp
+  - id: prepare_message
+    type: transform
+    name: Prepare Message
+    config:
+      script: |
+        const { name, email, phone, message } = input;
+
+        return {
+          to: phone,
+          message: `Hello ${name}!\n\nThank you for your submission.\n\nWe received your message:\n"${message}"\n\nWe'll get back to you at ${email} soon!`,
+          preview_url: false
+        };
+
+  # Send WhatsApp message
+  - id: send_whatsapp
+    type: whatsapp_send
+    name: Send WhatsApp Message
+    config:
+      to: "{{prepare_message.to}}"
+      message: "{{prepare_message.message}}"
+      preview_url: "{{prepare_message.preview_url}}"
+
+  # Log success
+  - id: log_success
+    type: log
+    name: Log Success
+    config:
+      level: info
+      message: "WhatsApp sent to {{prepare_message.to}}"
+
+  # Error handler
+  - id: handle_error
+    type: email_send
+    name: Send Error Email
+    config:
+      to: admin@example.com
+      subject: "WhatsApp Notification Failed"
+      body: "Failed to send WhatsApp message. Error: {{error.message}}"
+
+edges:
+  - id: e1
+    source: form_trigger
+    target: validate
+
+  - id: e2
+    source: validate
+    target: prepare_message
+    label: valid
+
+  - id: e3
+    source: prepare_message
+    target: send_whatsapp
+
+  - id: e4
+    source: send_whatsapp
+    target: log_success
+    label: success
+
+  - id: e5
+    source: send_whatsapp
+    target: handle_error
+    label: error
+
+settings:
+  timeout: 30000  # 30 seconds
+  max_retries: 3
+  retry_delay: 1000
+  concurrency_mode: sequential
+  error_handling: continue
