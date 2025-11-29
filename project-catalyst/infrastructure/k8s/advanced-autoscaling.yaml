@@ -1,0 +1,379 @@
+# Advanced Auto-scaling Configuration for 100x Performance
+# Combines HPA, VPA, KEDA, and Custom Metrics
+
+---
+# Horizontal Pod Autoscaler (HPA) with custom metrics
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: sdp-core-hpa
+  namespace: catalyst-prod
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: sdp-core
+  minReplicas: 3
+  maxReplicas: 100
+  metrics:
+  # CPU-based scaling
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 70
+  # Memory-based scaling
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 80
+  # Custom metric: Request per second
+  - type: Pods
+    pods:
+      metric:
+        name: http_requests_per_second
+      target:
+        type: AverageValue
+        averageValue: "1000"
+  # Custom metric: Response time
+  - type: Pods
+    pods:
+      metric:
+        name: http_request_duration_seconds
+      target:
+        type: AverageValue
+        averageValue: "50m" # 50ms
+  # External metric: Queue depth
+  - type: External
+    external:
+      metric:
+        name: kafka_consumer_lag
+        selector:
+          matchLabels:
+            topic: catalyst-events
+      target:
+        type: AverageValue
+        averageValue: "1000"
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+      - type: Percent
+        value: 50
+        periodSeconds: 60
+      - type: Pods
+        value: 5
+        periodSeconds: 60
+      selectPolicy: Min
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies:
+      - type: Percent
+        value: 100
+        periodSeconds: 15
+      - type: Pods
+        value: 10
+        periodSeconds: 15
+      selectPolicy: Max
+
+---
+# Vertical Pod Autoscaler (VPA) for optimal resource allocation
+apiVersion: autoscaling.k8s.io/v1
+kind: VerticalPodAutoscaler
+metadata:
+  name: sdp-core-vpa
+  namespace: catalyst-prod
+spec:
+  targetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: sdp-core
+  updatePolicy:
+    updateMode: "Auto"
+  resourcePolicy:
+    containerPolicies:
+    - containerName: sdp-core
+      minAllowed:
+        cpu: 100m
+        memory: 128Mi
+      maxAllowed:
+        cpu: 8000m
+        memory: 16Gi
+      controlledResources: ["cpu", "memory"]
+      mode: Auto
+
+---
+# KEDA ScaledObject for event-driven autoscaling
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: sdp-core-keda
+  namespace: catalyst-prod
+spec:
+  scaleTargetRef:
+    name: sdp-core
+  minReplicaCount: 3
+  maxReplicaCount: 100
+  pollingInterval: 10
+  cooldownPeriod: 60
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 300
+          policies:
+          - type: Percent
+            value: 50
+            periodSeconds: 60
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          policies:
+          - type: Percent
+            value: 100
+            periodSeconds: 15
+  triggers:
+  # Kafka trigger
+  - type: kafka
+    metadata:
+      bootstrapServers: kafka:9092
+      consumerGroup: sdp-consumer-group
+      topic: catalyst-events
+      lagThreshold: "1000"
+      offsetResetPolicy: latest
+  # Prometheus trigger for custom metrics
+  - type: prometheus
+    metadata:
+      serverAddress: http://prometheus:9090
+      metricName: http_requests_per_second
+      threshold: "1000"
+      query: sum(rate(http_requests_total{service="sdp-core"}[1m]))
+  # Redis trigger for queue-based scaling
+  - type: redis
+    metadata:
+      address: redis-node-1:6379
+      listName: sdp-task-queue
+      listLength: "100"
+  # CPU trigger
+  - type: cpu
+    metricType: Utilization
+    metadata:
+      value: "70"
+  # Memory trigger
+  - type: memory
+    metricType: Utilization
+    metadata:
+      value: "80"
+
+---
+# OCS Service HPA with predictive scaling
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: ocs-service-hpa
+  namespace: catalyst-prod
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: ocs-service
+  minReplicas: 3
+  maxReplicas: 200 # Higher for charging workloads
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 65
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 75
+  # Custom: Charging transactions per second
+  - type: Pods
+    pods:
+      metric:
+        name: charging_transactions_per_second
+      target:
+        type: AverageValue
+        averageValue: "2000" # 2K TPS per pod
+  # Custom: Active charging sessions
+  - type: Pods
+    pods:
+      metric:
+        name: active_charging_sessions
+      target:
+        type: AverageValue
+        averageValue: "10000" # 10K sessions per pod
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 600 # 10 min for charging stability
+      policies:
+      - type: Percent
+        value: 25 # Conservative scale-down
+        periodSeconds: 120
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies:
+      - type: Percent
+        value: 200 # Aggressive scale-up for traffic spikes
+        periodSeconds: 15
+      - type: Pods
+        value: 20
+        periodSeconds: 15
+
+---
+# PodDisruptionBudget for high availability
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: sdp-core-pdb
+  namespace: catalyst-prod
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: sdp-core
+  unhealthyPodEvictionPolicy: AlwaysAllow
+
+---
+# PodDisruptionBudget for OCS
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: ocs-service-pdb
+  namespace: catalyst-prod
+spec:
+  minAvailable: 3 # Higher for critical charging service
+  selector:
+    matchLabels:
+      app: ocs-service
+  unhealthyPodEvictionPolicy: AlwaysAllow
+
+---
+# ResourceQuota for namespace
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: catalyst-prod-quota
+  namespace: catalyst-prod
+spec:
+  hard:
+    requests.cpu: "500"
+    requests.memory: 1Ti
+    limits.cpu: "1000"
+    limits.memory: 2Ti
+    persistentvolumeclaims: "100"
+    services.loadbalancers: "10"
+
+---
+# LimitRange for default resource limits
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: catalyst-limits
+  namespace: catalyst-prod
+spec:
+  limits:
+  - max:
+      cpu: "16"
+      memory: 32Gi
+    min:
+      cpu: 100m
+      memory: 128Mi
+    default:
+      cpu: "2"
+      memory: 4Gi
+    defaultRequest:
+      cpu: "1"
+      memory: 2Gi
+    type: Container
+
+---
+# PriorityClass for critical services
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: catalyst-critical
+value: 1000000
+globalDefault: false
+description: "Critical services like OCS that handle real-time charging"
+
+---
+# PriorityClass for high priority services
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: catalyst-high
+value: 100000
+globalDefault: false
+description: "High priority services like SDP and UMH"
+
+---
+# Custom Metrics API for advanced scaling
+apiVersion: v1
+kind: Service
+metadata:
+  name: custom-metrics-apiserver
+  namespace: kube-system
+spec:
+  ports:
+  - port: 443
+    targetPort: 6443
+  selector:
+    app: custom-metrics-apiserver
+
+---
+# Prometheus Adapter for custom metrics
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: adapter-config
+  namespace: kube-system
+data:
+  config.yaml: |
+    rules:
+    - seriesQuery: 'http_requests_total{namespace!="",pod!=""}'
+      resources:
+        overrides:
+          namespace: {resource: "namespace"}
+          pod: {resource: "pod"}
+      name:
+        matches: "^(.*)_total"
+        as: "${1}_per_second"
+      metricsQuery: 'sum(rate(<<.Series>>{<<.LabelMatchers>>}[1m])) by (<<.GroupBy>>)'
+
+    - seriesQuery: 'http_request_duration_seconds{namespace!="",pod!=""}'
+      resources:
+        overrides:
+          namespace: {resource: "namespace"}
+          pod: {resource: "pod"}
+      name:
+        matches: "^(.*)$"
+        as: "${1}"
+      metricsQuery: 'histogram_quantile(0.99, sum(rate(<<.Series>>_bucket{<<.LabelMatchers>>}[1m])) by (le, <<.GroupBy>>))'
+
+    - seriesQuery: 'charging_transactions_total{namespace!="",pod!=""}'
+      resources:
+        overrides:
+          namespace: {resource: "namespace"}
+          pod: {resource: "pod"}
+      name:
+        matches: "^(.*)_total"
+        as: "${1}_per_second"
+      metricsQuery: 'sum(rate(<<.Series>>{<<.LabelMatchers>>}[1m])) by (<<.GroupBy>>)'
+
+    - seriesQuery: 'active_sessions{namespace!="",pod!=""}'
+      resources:
+        overrides:
+          namespace: {resource: "namespace"}
+          pod: {resource: "pod"}
+      name:
+        matches: "^(.*)$"
+        as: "${1}"
+      metricsQuery: 'sum(<<.Series>>{<<.LabelMatchers>>}) by (<<.GroupBy>>)'

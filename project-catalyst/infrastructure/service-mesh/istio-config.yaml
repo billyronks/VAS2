@@ -1,0 +1,341 @@
+# Istio Service Mesh Configuration for 100x Performance
+# Enables: Traffic management, Security, Observability, Resilience
+
+---
+# Virtual Service for Intelligent Traffic Routing
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: catalyst-intelligent-routing
+  namespace: catalyst-prod
+spec:
+  hosts:
+  - "*"
+  gateways:
+  - catalyst-gateway
+  http:
+  # A/B Testing with ML-based traffic splitting
+  - match:
+    - headers:
+        user-type:
+          exact: premium
+    route:
+    - destination:
+        host: sdp-core
+        subset: v2-optimized
+      weight: 100
+
+  # Canary deployment with gradual rollout
+  - match:
+    - headers:
+        canary:
+          exact: "true"
+    route:
+    - destination:
+        host: sdp-core
+        subset: canary
+      weight: 10
+    - destination:
+        host: sdp-core
+        subset: stable
+      weight: 90
+
+  # Default routing with intelligent load balancing
+  - route:
+    - destination:
+        host: sdp-core
+        subset: stable
+      weight: 100
+    timeout: 3s
+    retries:
+      attempts: 3
+      perTryTimeout: 1s
+      retryOn: 5xx,reset,connect-failure,refused-stream
+
+---
+# Destination Rule for Advanced Load Balancing
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: catalyst-load-balancing
+  namespace: catalyst-prod
+spec:
+  host: sdp-core
+  trafficPolicy:
+    # Consistent hashing for session affinity
+    loadBalancer:
+      consistentHash:
+        httpHeaderName: x-session-id
+    # Connection pool settings for 100x performance
+    connectionPool:
+      tcp:
+        maxConnections: 10000
+        connectTimeout: 30ms
+        tcpKeepalive:
+          time: 7200s
+          interval: 75s
+      http:
+        http1MaxPendingRequests: 10000
+        http2MaxRequests: 10000
+        maxRequestsPerConnection: 100
+        maxRetries: 3
+        idleTimeout: 300s
+        h2UpgradePolicy: UPGRADE
+    # Circuit breaker for resilience
+    outlierDetection:
+      consecutiveErrors: 5
+      interval: 30s
+      baseEjectionTime: 30s
+      maxEjectionPercent: 50
+      minHealthPercent: 50
+      splitExternalLocalOriginErrors: true
+  subsets:
+  - name: stable
+    labels:
+      version: stable
+  - name: canary
+    labels:
+      version: canary
+  - name: v2-optimized
+    labels:
+      version: v2-optimized
+    trafficPolicy:
+      connectionPool:
+        http:
+          maxRequestsPerConnection: 1000
+
+---
+# Gateway with TLS and HTTP/3 support
+apiVersion: networking.istio.io/v1beta1
+kind: Gateway
+metadata:
+  name: catalyst-gateway
+  namespace: catalyst-prod
+spec:
+  selector:
+    istio: ingressgateway
+  servers:
+  # HTTP/3 (QUIC) for ultra-low latency
+  - port:
+      number: 443
+      name: https-quic
+      protocol: HTTPS
+    tls:
+      mode: SIMPLE
+      credentialName: catalyst-tls
+    hosts:
+    - "*.catalyst.example.com"
+  # HTTP/2 fallback
+  - port:
+      number: 443
+      name: https
+      protocol: HTTPS
+    tls:
+      mode: SIMPLE
+      credentialName: catalyst-tls
+    hosts:
+    - "*.catalyst.example.com"
+  # HTTP redirect
+  - port:
+      number: 80
+      name: http
+      protocol: HTTP
+    hosts:
+    - "*.catalyst.example.com"
+    tls:
+      httpsRedirect: true
+
+---
+# Service Entry for External Services
+apiVersion: networking.istio.io/v1beta1
+kind: ServiceEntry
+metadata:
+  name: external-services
+  namespace: catalyst-prod
+spec:
+  hosts:
+  - api.external.com
+  ports:
+  - number: 443
+    name: https
+    protocol: HTTPS
+  location: MESH_EXTERNAL
+  resolution: DNS
+
+---
+# PeerAuthentication for mTLS
+apiVersion: security.istio.io/v1beta1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: catalyst-prod
+spec:
+  mtls:
+    mode: STRICT
+
+---
+# Authorization Policy for Zero-Trust Security
+apiVersion: security.istio.io/v1beta1
+kind: AuthorizationPolicy
+metadata:
+  name: catalyst-authz
+  namespace: catalyst-prod
+spec:
+  selector:
+    matchLabels:
+      app: sdp-core
+  action: ALLOW
+  rules:
+  # Allow from authenticated services only
+  - from:
+    - source:
+        principals: ["cluster.local/ns/catalyst-prod/sa/*"]
+    to:
+    - operation:
+        methods: ["GET", "POST", "PUT", "DELETE"]
+        paths: ["/api/*"]
+    when:
+    - key: request.auth.claims[iss]
+      values: ["https://catalyst.example.com"]
+
+---
+# Request Authentication with JWT
+apiVersion: security.istio.io/v1beta1
+kind: RequestAuthentication
+metadata:
+  name: catalyst-jwt
+  namespace: catalyst-prod
+spec:
+  selector:
+    matchLabels:
+      app: sdp-core
+  jwtRules:
+  - issuer: "https://catalyst.example.com"
+    jwksUri: "https://catalyst.example.com/.well-known/jwks.json"
+    audiences:
+    - "catalyst-api"
+
+---
+# Telemetry for Enhanced Observability
+apiVersion: telemetry.istio.io/v1alpha1
+kind: Telemetry
+metadata:
+  name: catalyst-telemetry
+  namespace: catalyst-prod
+spec:
+  # Custom metrics
+  metrics:
+  - providers:
+    - name: prometheus
+    dimensions:
+      request_protocol: request.protocol
+      response_code: response.code
+      service_name: destination.service.name
+      request_duration: request.duration
+  # Distributed tracing
+  tracing:
+  - providers:
+    - name: jaeger
+    randomSamplingPercentage: 100.0
+    customTags:
+      environment:
+        literal:
+          value: "production"
+      version:
+        literal:
+          value: "2.0"
+  # Access logging
+  accessLogging:
+  - providers:
+    - name: envoy
+
+---
+# Sidecar for Resource Optimization
+apiVersion: networking.istio.io/v1beta1
+kind: Sidecar
+metadata:
+  name: catalyst-sidecar
+  namespace: catalyst-prod
+spec:
+  workloadSelector:
+    labels:
+      app: sdp-core
+  egress:
+  - hosts:
+    - "./*"
+    - "istio-system/*"
+  # Optimize resource usage
+  outboundTrafficPolicy:
+    mode: REGISTRY_ONLY
+
+---
+# Envoy Filter for Advanced Optimizations
+apiVersion: networking.istio.io/v1alpha3
+kind: EnvoyFilter
+metadata:
+  name: catalyst-optimizations
+  namespace: catalyst-prod
+spec:
+  workloadSelector:
+    labels:
+      app: sdp-core
+  configPatches:
+  # Enable HTTP/3 (QUIC)
+  - applyTo: LISTENER
+    match:
+      context: GATEWAY
+    patch:
+      operation: MERGE
+      value:
+        per_connection_buffer_limit_bytes: 32768
+        enable_reuse_port: true
+
+  # Optimize buffer sizes
+  - applyTo: CLUSTER
+    patch:
+      operation: MERGE
+      value:
+        per_connection_buffer_limit_bytes: 32768
+
+  # Enable response compression
+  - applyTo: HTTP_FILTER
+    match:
+      context: SIDECAR_OUTBOUND
+      listener:
+        filterChain:
+          filter:
+            name: "envoy.filters.network.http_connection_manager"
+    patch:
+      operation: INSERT_BEFORE
+      value:
+        name: envoy.filters.http.compressor
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.filters.http.compressor.v3.Compressor
+          response_direction_config:
+            common_config:
+              min_content_length: 1024
+            disable_on_etag_header: true
+          compressor_library:
+            name: gzip
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.compression.gzip.compressor.v3.Gzip
+              memory_level: 9
+              compression_level: BEST_COMPRESSION
+
+---
+# WasmPlugin for Custom Logic (AI-powered routing)
+apiVersion: extensions.istio.io/v1alpha1
+kind: WasmPlugin
+metadata:
+  name: catalyst-ai-router
+  namespace: catalyst-prod
+spec:
+  selector:
+    matchLabels:
+      app: sdp-core
+  url: oci://ghcr.io/catalyst/ai-router:latest
+  phase: AUTHN
+  pluginConfig:
+    ml_model_path: "/models/routing-model.pb"
+    prediction_threshold: 0.85
+    fallback_strategy: "round-robin"

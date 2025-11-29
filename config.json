@@ -1,0 +1,75 @@
+{
+  "name": "VAS-SMSC",
+  "environment": "development",
+  "max_system_tps": 1000000,
+  "protocols": {
+    "http": {
+      "bind_address": "0.0.0.0",
+      "port": 9500,
+      "tls_cert": "",
+      "tls_key": "",
+      "max_sessions": 50000
+    },
+    "smpp": {
+      "bind_address": "0.0.0.0",
+      "port": 2775,
+      "tls_cert": "",
+      "tls_key": "",
+      "max_sessions": 20000
+    },
+    "sigtran": {
+      "bind_address": "0.0.0.0",
+      "port": 2905,
+      "tls_cert": "",
+      "tls_key": "",
+      "max_sessions": 10000
+    },
+    "ussd": {
+      "bind_address": "0.0.0.0",
+      "port": 8088,
+      "tls_cert": "",
+      "tls_key": "",
+      "max_sessions": 20000
+    }
+  },
+  "queue": {
+    "size": 200000,
+    "dispatcher_concurrency": 2048,
+    "max_batch_size": 1024
+  },
+  "tenants": [
+    {
+      "id": "tenant-alpha",
+      "name": "Alpha Mobile",
+      "max_tps": 100000,
+      "allowed_protocols": ["SMPP", "HTTP", "USSD"],
+      "webhook_url": "https://alpha.example.com/dlr"
+    },
+    {
+      "id": "tenant-beta",
+      "name": "Beta Digital",
+      "max_tps": 200000,
+      "allowed_protocols": ["HTTP", "SIGTRAN"],
+      "webhook_url": "https://beta.example.com/dlr"
+    }
+  ],
+  "firewall": {
+    "enabled": true,
+    "default_action": "allow",
+    "cache_window": 1000000000,
+    "rate_limit_window": 1000000000,
+    "rate_limit_per_second": 1000,
+    "allow_international": true,
+    "blocked_countries": ["+800"],
+    "blocked_msisdn_suffix": ["0000"]
+  },
+  "enable_sdp": true,
+  "enable_sce": true,
+  "enable_ussd_gateway": true,
+  "metrics_bind_address": "0.0.0.0:9100",
+  "storage": {
+    "primary_dsn": "postgres://smsc:secret@primary:5432/smsc",
+    "replica_dsn": "postgres://smsc:secret@replica:5432/smsc",
+    "redis_cluster_dsn": "10.0.0.10:7000,10.0.0.11:7000"
+  }
+}
