@@ -12,31 +12,31 @@ import (
 
 // Client handles WhatsApp Business API integration
 type Client struct {
-	apiURL          string
-	accessToken     string
-	phoneNumberID   string
-	verifyToken     string
-	httpClient      *http.Client
+	apiURL        string
+	accessToken   string
+	phoneNumberID string
+	verifyToken   string
+	httpClient    *http.Client
 }
 
 // Config holds WhatsApp configuration
 type Config struct {
-	APIURL          string
-	AccessToken     string
-	PhoneNumberID   string
-	VerifyToken     string
-	Timeout         time.Duration
+	APIURL        string
+	AccessToken   string
+	PhoneNumberID string
+	VerifyToken   string
+	Timeout       time.Duration
 }
 
 // Message represents a WhatsApp message
 type Message struct {
-	To      string        `json:"to"`
-	Type    string        `json:"type"`
-	Text    *TextContent  `json:"text,omitempty"`
-	Image   *MediaContent `json:"image,omitempty"`
-	Video   *MediaContent `json:"video,omitempty"`
+	To       string        `json:"to"`
+	Type     string        `json:"type"`
+	Text     *TextContent  `json:"text,omitempty"`
+	Image    *MediaContent `json:"image,omitempty"`
+	Video    *MediaContent `json:"video,omitempty"`
 	Document *MediaContent `json:"document,omitempty"`
-	Template *Template    `json:"template,omitempty"`
+	Template *Template     `json:"template,omitempty"`
 }
 
 // TextContent represents text message content
@@ -163,13 +163,21 @@ func New(cfg Config) *Client {
 		cfg.Timeout = 30 * time.Second
 	}
 
+	transport := &http.Transport{
+		MaxIdleConns:        100,
+		MaxIdleConnsPerHost: 100,
+		IdleConnTimeout:     90 * time.Second,
+		DisableKeepAlives:   false,
+	}
+
 	return &Client{
 		apiURL:        cfg.APIURL,
 		accessToken:   cfg.AccessToken,
 		phoneNumberID: cfg.PhoneNumberID,
 		verifyToken:   cfg.VerifyToken,
 		httpClient: &http.Client{
-			Timeout: cfg.Timeout,
+			Timeout:   cfg.Timeout,
+			Transport: transport,
 		},
 	}
 }

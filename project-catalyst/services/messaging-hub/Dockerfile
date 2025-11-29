@@ -1,7 +1,7 @@
-# syntax=docker/dockerfile:1.4
+
 
 # Build stage
-FROM golang:1.22-alpine AS builder
+FROM golang:1.25-alpine AS builder
 
 # Install build dependencies
 RUN apk add --no-cache git ca-certificates tzdata
@@ -10,11 +10,10 @@ WORKDIR /build
 
 # Copy go mod files first for better caching
 COPY go.work* ./
-COPY go.mod go.sum ./
-RUN go mod download
 
 # Copy source code
 COPY . .
+RUN go mod download
 
 # Build with optimizations
 ARG VERSION=dev
@@ -22,10 +21,10 @@ ARG COMMIT=unknown
 ARG BUILD_TIME=unknown
 
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-    go build -a -installsuffix cgo \
-    -ldflags="-w -s -X main.Version=${VERSION} -X main.Commit=${COMMIT} -X main.BuildTime=${BUILD_TIME}" \
-    -o /out/messaging-hub \
-    ./services/messaging-hub
+  go build -a -installsuffix cgo \
+  -ldflags="-w -s -X main.Version=${VERSION} -X main.Commit=${COMMIT} -X main.BuildTime=${BUILD_TIME}" \
+  -o /out/messaging-hub \
+  ./services/messaging-hub
 
 # Final stage
 FROM gcr.io/distroless/static-debian12:nonroot

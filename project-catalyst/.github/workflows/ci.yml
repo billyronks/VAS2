@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Go
+      uses: actions/setup-go@v4
+      with:
+        go-version: '1.22' # Matching Dockerfile version
+        cache: true
+
+    - name: Install dependencies
+      run: |
+        cd pkg && go mod download
+        cd ../services/messaging-hub && go mod download
+
+    - name: Build pkg
+      run: cd pkg && go build ./...
+
+    - name: Build messaging-hub
+      run: cd services/messaging-hub && go build ./...
+
+    - name: Install Tools
+      run: |
+        curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh | sh -s -- -b $(go env GOPATH)/bin v1.55.2
+        curl -sfL https://raw.githubusercontent.com/securego/gosec/master/install.sh | sh -s -- -b $(go env GOPATH)/bin v2.18.2
+
+    - name: Lint pkg
+      run: $(go env GOPATH)/bin/golangci-lint run ./...
+      working-directory: ./pkg
+
+    - name: Security Scan pkg
+      run: $(go env GOPATH)/bin/gosec ./...
+      working-directory: ./pkg
+
+    - name: E2E Tests
+      run: make test-e2e

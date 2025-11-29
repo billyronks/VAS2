@@ -16,7 +16,7 @@ services:
       - postgres-test-data:/var/lib/postgresql/data
       - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/01-init.sql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U catalyst"]
+      test: [ "CMD-SHELL", "pg_isready -U catalyst" ]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -31,41 +31,40 @@ services:
     volumes:
       - redis-test-data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: [ "CMD", "redis-cli", "ping" ]
       interval: 5s
       timeout: 3s
       retries: 5
 
-  # Kafka for messaging
+  # Redpanda for messaging (Kafka compatible)
   kafka:
-    image: bitnami/kafka:3.6
-    container_name: catalyst-test-kafka
+    image: redpandadata/redpanda:latest
+    container_name: catalyst-test-redpanda
     ports:
-      - "9092:9092"
-      - "9093:9093"
-    environment:
-      # KRaft settings
-      KAFKA_CFG_NODE_ID: 0
-      KAFKA_CFG_PROCESS_ROLES: controller,broker
-      KAFKA_CFG_CONTROLLER_QUORUM_VOTERS: 0@kafka:9093
-      KAFKA_KRAFT_CLUSTER_ID: abcdefghijklmnopqrstuv
-      # Listeners
-      KAFKA_CFG_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
-      KAFKA_CFG_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
-      KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
-      KAFKA_CFG_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_CFG_INTER_BROKER_LISTENER_NAME: PLAINTEXT
-      # Other settings
-      KAFKA_CFG_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-      KAFKA_CFG_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
-      KAFKA_CFG_TRANSACTION_STATE_LOG_MIN_ISR: 1
-      KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE: true
+      - "19092:9092"
+      - "19644:9644" # Admin API
+    command:
+      - redpanda
+      - start
+      - --smp 1
+      - --memory 1G
+      - --reserve-memory 0M
+      - --overprovisioned
+      - --node-id 0
+      - --check=false
+      - --kafka-addr internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr internal://kafka:9092,external://localhost:19092
+      - --pandaproxy-addr internal://0.0.0.0:8082,external://0.0.0.0:18082
+      - --advertise-pandaproxy-addr internal://kafka:8082,external://localhost:18082
+      - --schema-registry-addr internal://0.0.0.0:8081,external://0.0.0.0:18081
+      - --rpc-addr 0.0.0.0:33145
+      - --advertise-rpc-addr kafka:33145
     volumes:
-      - kafka-test-data:/bitnami/kafka
+      - kafka-test-data:/var/lib/redpanda/data
     healthcheck:
-      test: ["CMD-SHELL", "kafka-broker-api-versions.sh --bootstrap-server localhost:9092"]
+      test: [ "CMD-SHELL", "rpk cluster health | grep -E 'Healthy|OK'" ]
       interval: 10s
-      timeout: 10s
+      timeout: 5s
       retries: 5
 
   # Jaeger for distributed tracing
@@ -90,7 +89,7 @@ services:
     image: prom/prometheus:v2.48.0
     container_name: catalyst-test-prometheus
     ports:
-      - "9090:9090"
+      - "19090:9090"
     volumes:
       - ./infrastructure/prometheus/prometheus-test.yml:/etc/prometheus/prometheus.yml
       - prometheus-test-data:/prometheus
@@ -108,8 +107,8 @@ services:
     container_name: catalyst-test-sdp-core
     ports:
       - "8080:8080"
-      - "9090:9090"
-      - "9100:9100"
+      - "29090:9090"
+      - "29100:9100"
     environment:
       SERVICE_NAME: sdp-core
       SERVICE_ENV: test
@@ -130,7 +129,7 @@ services:
       kafka:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/health"]
+      test: [ "CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/health" ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -143,8 +142,8 @@ services:
     container_name: catalyst-test-umh-core
     ports:
       - "8081:8081"
-      - "9091:9091"
-      - "9101:9101"
+      - "29091:9091"
+      - "29101:9101"
     environment:
       SERVICE_NAME: umh-core
       SERVICE_ENV: test
@@ -165,7 +164,7 @@ services:
       kafka:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8081/health"]
+      test: [ "CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8081/health" ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -178,8 +177,8 @@ services:
     container_name: catalyst-test-firewall
     ports:
       - "8082:8082"
-      - "9092:9092"
-      - "9102:9102"
+      - "29092:9092"
+      - "29102:9102"
     environment:
       SERVICE_NAME: firewall-service
       SERVICE_ENV: test
@@ -200,7 +199,7 @@ services:
       kafka:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8082/health"]
+      test: [ "CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8082/health" ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -213,8 +212,8 @@ services:
     container_name: catalyst-test-interactive
     ports:
       - "8083:8083"
-      - "9093:9093"
-      - "9103:9103"
+      - "29093:9093"
+      - "29103:9103"
     environment:
       SERVICE_NAME: interactive-gateway
       SERVICE_ENV: test
@@ -235,7 +234,7 @@ services:
       kafka:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8083/health"]
+      test: [ "CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8083/health" ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -248,8 +247,8 @@ services:
     container_name: catalyst-test-compliance
     ports:
       - "8084:8084"
-      - "9094:9094"
-      - "9104:9104"
+      - "29094:9094"
+      - "29104:9104"
     environment:
       SERVICE_NAME: compliance-service
       SERVICE_ENV: test
@@ -270,7 +269,40 @@ services:
       kafka:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8084/health"]
+      test: [ "CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8084/health" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Messaging Hub Service
+  messaging-hub:
+    build:
+      context: .
+      dockerfile: services/messaging-hub/Dockerfile
+    container_name: catalyst-test-messaging-hub
+    ports:
+      - "8085:8085"
+      - "29095:9095"
+    environment:
+      SERVICE_NAME: messaging-hub
+      SERVICE_ENV: test
+      HTTP_PORT: 8085
+      WHATSAPP_API_URL: http://host.docker.internal:8090
+      WHATSAPP_ACCESS_TOKEN: test-token
+      WHATSAPP_PHONE_NUMBER_ID: test-phone-id
+      WHATSAPP_VERIFY_TOKEN: test-verify-token
+      LOG_LEVEL: debug
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: [ "CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8085/health" ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -280,6 +312,7 @@ volumes:
   redis-test-data:
   kafka-test-data:
   prometheus-test-data:
+
 
 networks:
   default:
