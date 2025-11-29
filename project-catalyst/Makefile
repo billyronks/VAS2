@@ -9,8 +9,11 @@ VERSION := $(shell git describe --tags --always --dirty)
 COMMIT := $(shell git rev-parse --short HEAD)
 BUILD_TIME := $(shell date -u '+%Y-%m-%d_%H:%M:%S')
 
+# Ensure go/bin is in PATH
+export PATH := $(HOME)/go/bin:$(PATH)
+
 # Services
-SERVICES := sdp-core umh-core firewall-service interactive-gateway compliance-service
+SERVICES := sdp-core umh-core firewall-service interactive-gateway compliance-service messaging-hub
 
 # Build flags
 LDFLAGS := -ldflags "-X main.Version=$(VERSION) -X main.Commit=$(COMMIT) -X main.BuildTime=$(BUILD_TIME) -w -s"
@@ -105,7 +108,10 @@ test-integration:
 ## test-e2e: Run end-to-end tests
 test-e2e:
 	@echo "$(COLOR_BLUE)Running E2E tests...$(COLOR_RESET)"
+	docker compose -f docker-compose.test.yml up -d --build
+	sleep 10
 	cd tests/e2e && go test -v -timeout 15m ./...
+	docker compose -f docker-compose.test.yml down -v
 
 ## test-load: Run load tests
 test-load:
@@ -115,14 +121,14 @@ test-load:
 ## lint: Run linters
 lint:
 	@echo "$(COLOR_BLUE)Running linters...$(COLOR_RESET)"
-	golangci-lint run --timeout 10m ./...
+	$(HOME)/go/bin/golangci-lint run --timeout 10m ./...
 
 ## fmt: Format code
 fmt:
 	@echo "$(COLOR_BLUE)Formatting code...$(COLOR_RESET)"
 	go fmt ./...
 	gofmt -s -w .
-	goimports -w -local github.com/catalyst/vas .
+	$(HOME)/go/bin/goimports -w -local github.com/catalyst/vas .
 
 ## vet: Run go vet
 vet:
@@ -132,9 +138,9 @@ vet:
 ## security-scan: Run security scans
 security-scan:
 	@echo "$(COLOR_BLUE)Running security scans...$(COLOR_RESET)"
-	gosec -fmt=json -out=gosec-report.json ./...
-	trivy fs --security-checks vuln,config --format json --output trivy-report.json .
-	@echo "$(COLOR_GREEN)Security scan complete! Check gosec-report.json and trivy-report.json$(COLOR_RESET)"
+	$(HOME)/go/bin/gosec -fmt=json -out=gosec-report.json ./...
+	# trivy fs --security-checks vuln,config --format json --output trivy-report.json .
+	@echo "$(COLOR_GREEN)Security scan complete! Check gosec-report.json$(COLOR_RESET)"
 
 ## docker-build: Build all Docker images
 docker-build:

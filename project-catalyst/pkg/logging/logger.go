@@ -17,14 +17,14 @@ func WithContext(ctx context.Context, logger *slog.Logger) *slog.Logger {
 	if logger == nil {
 		return slog.Default()
 	}
-	attrs := []slog.Attr{}
+	var args []any
 	if rid, ok := ctx.Value(ContextKeyRequestID).(string); ok && rid != "" {
-		attrs = append(attrs, slog.String("request_id", rid))
+		args = append(args, "request_id", rid)
 	}
 	if tenant, ok := ctx.Value(ContextKeyTenant).(string); ok && tenant != "" {
-		attrs = append(attrs, slog.String("tenant", tenant))
+		args = append(args, "tenant", tenant)
 	}
-	return logger.With(attrs...)
+	return logger.With(args...)
 }
 
 // Context keys shared across services.

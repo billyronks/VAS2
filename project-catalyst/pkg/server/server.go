@@ -40,12 +40,15 @@ func (s *HTTPServer) Start(ctx context.Context, logger *slog.Logger) error {
 		<-ctx.Done()
 		ctxShutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		s.Server.Shutdown(ctxShutdown)
+		if err := s.Server.Shutdown(ctxShutdown); err != nil {
+			logger.Error("http server shutdown failed", "error", err)
+		}
 	}()
 	logger.Info("http server listening", "addr", s.Server.Addr)
 	if s.Server.TLSConfig != nil {
 		return s.Server.ServeTLS(ln, "", "")
 	}
+
 	return s.Server.Serve(ln)
 }
 
@@ -55,14 +58,17 @@ type GRPCServer struct {
 	Addr   string
 }
 
+// NewGRPCServer creates a new gRPC server with optional TLS.
 func NewGRPCServer(addr string, tlsConfig *tls.Config, opts ...grpc.ServerOption) (*GRPCServer, error) {
 	if tlsConfig != nil {
 		opts = append(opts, grpc.Creds(credentials.NewTLS(tlsConfig)))
 	}
 	s := grpc.NewServer(opts...)
+
 	return &GRPCServer{Server: s, Addr: addr}, nil
 }
 
+// Start begins listening on the configured address.
 func (s *GRPCServer) Start(ctx context.Context, logger *slog.Logger) error {
 	ln, err := net.Listen("tcp", s.Addr)
 	if err != nil {
@@ -70,11 +76,13 @@ func (s *GRPCServer) Start(ctx context.Context, logger *slog.Logger) error {
 	}
 	go func() {
 		<-ctx.Done()
+
 		stopped := make(chan struct{})
 		go func() {
 			s.Server.GracefulStop()
 			close(stopped)
 		}()
+
 		select {
 		case <-stopped:
 		case <-time.After(5 * time.Second):
@@ -82,5 +90,6 @@ func (s *GRPCServer) Start(ctx context.Context, logger *slog.Logger) error {
 		}
 	}()
 	logger.Info("grpc server listening", "addr", s.Addr)
+
 	return s.Server.Serve(ln)
 }

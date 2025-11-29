@@ -95,7 +95,6 @@ make test-coverage
 
 ### For Administrators
 - [Administrator Manual](docs/manuals/ADMINISTRATOR_MANUAL.md) - Installation, configuration, and operations
-- [Branch Cleanup Guide](CLEANUP_BRANCHES.md) - Repository maintenance
 
 ### For Developers
 - [Project Catalyst README](project-catalyst/README.md) - Main project documentation
@@ -104,7 +103,6 @@ make test-coverage
 - [PRD](project-catalyst/docs/PRD.md) - Product requirements
 
 ### Quick References
-- [Implementation Summary](IMPLEMENTATION_SUMMARY.md) - Detailed implementation guide (11 phases)
 
 ## Project Structure
 
@@ -122,6 +120,7 @@ VAS/
 │   ├── pkg/                 # Shared libraries
 │   └── docs/                # Documentation
 ├── docs/                     # Repository-level docs
+├── scripts/                  # Maintenance scripts
 └── .github/                  # CI/CD workflows
 ```
 

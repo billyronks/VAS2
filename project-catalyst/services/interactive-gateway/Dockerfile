@@ -1,8 +1,10 @@
 FROM golang:1.25-alpine AS builder
 WORKDIR /workspace
-COPY go.mod ./
-RUN go mod download || true
+
+# Install build dependencies
+RUN apk add --no-cache git ca-certificates tzdata
 COPY . .
+RUN go mod download
 
 # Build with optimizations
 ARG VERSION=dev
@@ -10,10 +12,10 @@ ARG COMMIT=unknown
 ARG BUILD_TIME=unknown
 
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-    go build -a -installsuffix cgo \
-    -ldflags="-w -s -X main.Version=${VERSION} -X main.Commit=${COMMIT} -X main.BuildTime=${BUILD_TIME}" \
-    -o /out/interactive-gateway \
-    ./services/interactive-gateway
+  go build -a -installsuffix cgo \
+  -ldflags="-w -s -X main.Version=${VERSION} -X main.Commit=${COMMIT} -X main.BuildTime=${BUILD_TIME}" \
+  -o /out/interactive-gateway \
+  ./services/interactive-gateway
 
 # Final stage
 FROM gcr.io/distroless/static-debian12:nonroot

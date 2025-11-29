@@ -1,0 +1,29 @@
+{{- if .Values.dbaas.enabled }}
+apiVersion: dbaas.example.com/v1alpha1
+kind: ServiceClaim
+metadata:
+  name: {{ .Release.Name }}-yugabyte
+  namespace: {{ .Release.Namespace }}
+spec:
+  tenantId: {{ .Values.dbaas.tenantId }}
+  engine: yugabyte
+  version: {{ .Values.dbaas.yugabyte.version }}
+  region: {{ .Values.dbaas.region }}
+  size:
+    tier: {{ .Values.dbaas.tier }}
+    nodes: {{ .Values.dbaas.nodes }}
+---
+apiVersion: dbaas.example.com/v1alpha1
+kind: ServiceClaim
+metadata:
+  name: {{ .Release.Name }}-valkey
+  namespace: {{ .Release.Namespace }}
+spec:
+  tenantId: {{ .Values.dbaas.tenantId }}
+  engine: valkey
+  version: {{ .Values.dbaas.valkey.version }}
+  region: {{ .Values.dbaas.region }}
+  size:
+    tier: {{ .Values.dbaas.tier }}
+    nodes: {{ .Values.dbaas.nodes }}
+{{- end }}

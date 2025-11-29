@@ -1,6 +1,17 @@
+go 1.24.0
+
 use ./pkg
+
 use ./services/sdp-core
+
 use ./services/umh-core
+
 use ./services/firewall-service
+
 use ./services/interactive-gateway
+
 use ./services/compliance-service
+
+use ./services/messaging-hub
+
+use ./tests/e2e

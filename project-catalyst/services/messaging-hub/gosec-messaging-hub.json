@@ -1,0 +1,44 @@
+{
+	"Golang errors": {},
+	"Issues": [
+		{
+			"severity": "LOW",
+			"confidence": "HIGH",
+			"cwe": {
+				"id": "703",
+				"url": "https://cwe.mitre.org/data/definitions/703.html"
+			},
+			"rule_id": "G104",
+			"details": "Errors unhandled",
+			"file": "/Users/AbiolaOgunsakin1/VAS/VAS/project-catalyst/services/messaging-hub/main.go",
+			"code": "78: \t\tw.Header().Set(\"Content-Type\", \"application/json\")\n79: \t\tjson.NewEncoder(w).Encode(resp)\n80: \t})\n",
+			"line": "79",
+			"column": "3",
+			"nosec": false,
+			"suppressions": null
+		},
+		{
+			"severity": "LOW",
+			"confidence": "HIGH",
+			"cwe": {
+				"id": "703",
+				"url": "https://cwe.mitre.org/data/definitions/703.html"
+			},
+			"rule_id": "G104",
+			"details": "Errors unhandled",
+			"file": "/Users/AbiolaOgunsakin1/VAS/VAS/project-catalyst/services/messaging-hub/main.go",
+			"code": "52: \t\tw.WriteHeader(http.StatusOK)\n53: \t\tw.Write([]byte(\"OK\"))\n54: \t})\n",
+			"line": "53",
+			"column": "3",
+			"nosec": false,
+			"suppressions": null
+		}
+	],
+	"Stats": {
+		"files": 2,
+		"lines": 524,
+		"nosec": 0,
+		"found": 2
+	},
+	"GosecVersion": "dev"
+}

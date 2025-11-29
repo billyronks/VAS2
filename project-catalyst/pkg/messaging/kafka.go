@@ -18,7 +18,7 @@ func NewProducer(brokers []string, topic string, clientID string) *Producer {
 		writer: &kafka.Writer{
 			Addr:         kafka.TCP(brokers...),
 			Topic:        topic,
-			Balancers:    []kafka.Balancer{kafka.Murmur2Balancer{}},
+			Balancer:     &kafka.Hash{},
 			RequiredAcks: kafka.RequireAll,
 			Async:        false,
 			Logger:       kafka.LoggerFunc(func(msg string, args ...interface{}) {}),
