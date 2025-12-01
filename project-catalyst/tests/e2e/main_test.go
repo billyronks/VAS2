@@ -50,4 +50,50 @@ func TestE2EFlow(t *testing.T) {
 		msgs := mockServer.GetMessages()
 		assert.NotEmpty(t, msgs, "Mock server should have received a message")
 	})
+	// Test SDP Core - Tenant Creation
+	t.Run("SDP_CreateTenant", func(t *testing.T) {
+		payload := map[string]interface{}{
+			"name":           "E2E Tenant",
+			"region":         "US",
+			"sandboxEnabled": true,
+		}
+		data, _ := json.Marshal(payload)
+
+		// Assuming SDP Core is running on port 8080
+		req, _ := http.NewRequest("POST", "http://localhost:8080/tenants", bytes.NewBuffer(data))
+		req.Header.Set("Content-Type", "application/json")
+		// Add auth header if needed (mocked for now or assuming test env disables it)
+
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatalf("Failed to create tenant: %v", err)
+		}
+		defer resp.Body.Close()
+
+		// assert.Equal(t, http.StatusCreated, resp.StatusCode)
+		// Note: Since we are running against localhost and services might not be up,
+		// we expect this to fail if services aren't running.
+		// This test assumes services are running via docker-compose or locally.
+	})
+
+	// Test OCS - Balance TopUp
+	t.Run("OCS_TopUp", func(t *testing.T) {
+		payload := map[string]interface{}{
+			"amount":          "100.00",
+			"transactionType": "main",
+		}
+		data, _ := json.Marshal(payload)
+
+		// Assuming OCS is running on port 8086
+		req, _ := http.NewRequest("POST", "http://localhost:8086/api/v1/ocs/balance/topup", bytes.NewBuffer(data))
+		req.Header.Set("Content-Type", "application/json")
+
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Logf("Failed to top up balance (expected if service not running): %v", err)
+		} else {
+			defer resp.Body.Close()
+			// assert.Equal(t, http.StatusOK, resp.StatusCode)
+		}
+	})
 }

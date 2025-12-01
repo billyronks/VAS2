@@ -2,7 +2,6 @@ package aiops
 
 import (
 	"context"
-	"fmt"
 	"log"
 	"sync"
 	"time"
@@ -26,24 +25,24 @@ type AIOpsController struct {
 
 // AIOpsConfig holds AIOps configuration
 type AIOpsConfig struct {
-	Enabled                bool
-	SelfHealingEnabled     bool
-	PredictiveScaling      bool
-	IntelligentRouting     bool
-	AnomalyDetection       bool
-	ChaosEngineering       bool
+	Enabled                 bool
+	SelfHealingEnabled      bool
+	PredictiveScaling       bool
+	IntelligentRouting      bool
+	AnomalyDetection        bool
+	ChaosEngineering        bool
 	PerformanceOptimization bool
-	MLModelsPath           string
-	MetricsInterval        time.Duration
+	MLModelsPath            string
+	MetricsInterval         time.Duration
 }
 
 // MetricsCollector collects real-time metrics
 type MetricsCollector struct {
-	cpuUsage      prometheus.Gauge
-	memoryUsage   prometheus.Gauge
-	requestRate   prometheus.Counter
-	responseTime  prometheus.Histogram
-	errorRate     prometheus.Counter
+	cpuUsage         prometheus.Gauge
+	memoryUsage      prometheus.Gauge
+	requestRate      prometheus.Counter
+	responseTime     prometheus.Histogram
+	errorRate        prometheus.Counter
 	saturationMetric prometheus.Gauge
 }
 
@@ -65,11 +64,11 @@ type MetricDataPoint struct {
 
 // MLModel represents a machine learning model
 type MLModel struct {
-	ModelType   string
-	TrainedAt   time.Time
-	Accuracy    float64
-	Version     string
-	Parameters  map[string]interface{}
+	ModelType  string
+	TrainedAt  time.Time
+	Accuracy   float64
+	Version    string
+	Parameters map[string]interface{}
 }
 
 // PredictiveAutoScaler handles intelligent auto-scaling
@@ -85,49 +84,49 @@ type PredictiveAutoScaler struct {
 
 // ScalingPrediction represents a scaling prediction
 type ScalingPrediction struct {
-	Timestamp       time.Time
-	PredictedLoad   float64
+	Timestamp           time.Time
+	PredictedLoad       float64
 	RecommendedReplicas int32
-	Confidence      float64
-	Reason          string
+	Confidence          float64
+	Reason              string
 }
 
 // SelfHealingEngine handles automatic remediation
 type SelfHealingEngine struct {
-	enabled       bool
-	policies      []HealingPolicy
-	actions       []HealingAction
-	executionLog  []HealingExecution
-	mu            sync.RWMutex
+	enabled      bool
+	policies     []HealingPolicy
+	actions      []HealingAction
+	executionLog []HealingExecution
+	mu           sync.RWMutex
 }
 
 // HealingPolicy defines when and how to heal
 type HealingPolicy struct {
-	Name        string
-	Condition   string
-	Action      string
-	Cooldown    time.Duration
-	MaxRetries  int
-	Enabled     bool
+	Name       string
+	Condition  string
+	Action     string
+	Cooldown   time.Duration
+	MaxRetries int
+	Enabled    bool
 }
 
 // HealingAction represents a healing action
 type HealingAction struct {
-	Type        string
-	Target      string
-	Parameters  map[string]interface{}
-	ExecutedAt  time.Time
-	Success     bool
-	Message     string
+	Type       string
+	Target     string
+	Parameters map[string]interface{}
+	ExecutedAt time.Time
+	Success    bool
+	Message    string
 }
 
 // HealingExecution logs healing attempts
 type HealingExecution struct {
-	PolicyName  string
-	Action      HealingAction
-	Timestamp   time.Time
-	Success     bool
-	Error       error
+	PolicyName string
+	Action     HealingAction
+	Timestamp  time.Time
+	Success    bool
+	Error      error
 }
 
 // IntelligentRouter handles AI-powered traffic routing
@@ -142,13 +141,13 @@ type IntelligentRouter struct {
 
 // Endpoint represents a service endpoint
 type Endpoint struct {
-	URL          string
-	Region       string
-	Health       float64
-	Latency      time.Duration
-	Capacity     int
-	CurrentLoad  int
-	Priority     int
+	URL         string
+	Region      string
+	Health      float64
+	Latency     time.Duration
+	Capacity    int
+	CurrentLoad int
+	Priority    int
 }
 
 // EndpointMetrics tracks endpoint performance
@@ -163,22 +162,22 @@ type EndpointMetrics struct {
 
 // ResourceOptimizer optimizes resource allocation
 type ResourceOptimizer struct {
-	enabled     bool
-	mlModel     *MLModel
+	enabled         bool
+	mlModel         *MLModel
 	recommendations []ResourceRecommendation
-	mu          sync.RWMutex
+	mu              sync.RWMutex
 }
 
 // ResourceRecommendation suggests resource changes
 type ResourceRecommendation struct {
-	Service       string
-	CurrentCPU    string
-	RecommendedCPU string
-	CurrentMemory string
+	Service           string
+	CurrentCPU        string
+	RecommendedCPU    string
+	CurrentMemory     string
 	RecommendedMemory string
-	Savings       float64
-	Confidence    float64
-	Reason        string
+	Savings           float64
+	Confidence        float64
+	Reason            string
 }
 
 // ChaosEngineer handles controlled chaos testing
@@ -191,13 +190,13 @@ type ChaosEngineer struct {
 
 // ChaosExperiment defines a chaos test
 type ChaosExperiment struct {
-	Name        string
-	Type        string // pod-kill, network-latency, cpu-stress, memory-stress
-	Target      string
-	Duration    time.Duration
-	Intensity   float64
-	Schedule    string
-	Enabled     bool
+	Name      string
+	Type      string // pod-kill, network-latency, cpu-stress, memory-stress
+	Target    string
+	Duration  time.Duration
+	Intensity float64
+	Schedule  string
+	Enabled   bool
 }
 
 // ChaosResult records experiment results
@@ -213,20 +212,20 @@ type ChaosResult struct {
 
 // PerformanceAnalyzer analyzes and optimizes performance
 type PerformanceAnalyzer struct {
-	enabled      bool
-	bottlenecks  []Bottleneck
+	enabled       bool
+	bottlenecks   []Bottleneck
 	optimizations []Optimization
-	mlModel      *MLModel
-	mu           sync.RWMutex
+	mlModel       *MLModel
+	mu            sync.RWMutex
 }
 
 // Bottleneck represents a performance bottleneck
 type Bottleneck struct {
-	Component    string
-	Type         string // cpu, memory, network, io, lock
-	Severity     string
-	Impact       float64
-	DetectedAt   time.Time
+	Component       string
+	Type            string // cpu, memory, network, io, lock
+	Severity        string
+	Impact          float64
+	DetectedAt      time.Time
 	Recommendations []string
 }
 
@@ -538,12 +537,12 @@ func (c *AIOpsController) GetStatus() map[string]interface{} {
 	defer c.mu.RUnlock()
 
 	status := map[string]interface{}{
-		"enabled":              c.config.Enabled,
-		"anomaly_detection":    c.config.AnomalyDetection,
-		"predictive_scaling":   c.config.PredictiveScaling,
-		"self_healing":         c.config.SelfHealingEnabled,
-		"intelligent_routing":  c.config.IntelligentRouting,
-		"chaos_engineering":    c.config.ChaosEngineering,
+		"enabled":                  c.config.Enabled,
+		"anomaly_detection":        c.config.AnomalyDetection,
+		"predictive_scaling":       c.config.PredictiveScaling,
+		"self_healing":             c.config.SelfHealingEnabled,
+		"intelligent_routing":      c.config.IntelligentRouting,
+		"chaos_engineering":        c.config.ChaosEngineering,
 		"performance_optimization": c.config.PerformanceOptimization,
 	}
 

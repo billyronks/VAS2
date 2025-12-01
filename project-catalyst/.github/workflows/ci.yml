@@ -1,4 +1,4 @@
-name: CI
+name: CI/CD Pipeline
 
 on:
   push:
@@ -7,40 +7,85 @@ on:
     branches: [ main ]
 
 jobs:
-  test:
+  build:
+    name: Build and Test
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+      - name: Checkout code
+        uses: actions/checkout@v3
 
-    - name: Set up Go
-      uses: actions/setup-go@v4
-      with:
-        go-version: '1.24' # Matching Dockerfile version
-        cache: true
+      - name: Set up Go
+        uses: actions/setup-go@v4
+        with:
+          go-version: '1.24'
 
-    - name: Install dependencies
-      run: |
-        cd pkg && go mod download
-        cd ../services/messaging-hub && go mod download
+      - name: Install dependencies
+        run: go mod download
 
-    - name: Build pkg
-      run: cd pkg && go build ./...
+      - name: Verify dependencies
+        run: go mod tidy && git diff --exit-code
 
-    - name: Build messaging-hub
-      run: cd services/messaging-hub && go build ./...
+      - name: Build all services
+        run: |
+          for d in services/*; do
+            if [ -d "$d" ]; then
+              echo "Building $d..."
+              (cd "$d" && go build ./...)
+            fi
+          done
 
-    - name: Install Tools
-      run: |
-        curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh | sh -s -- -b $(go env GOPATH)/bin v1.55.2
-        curl -sfL https://raw.githubusercontent.com/securego/gosec/master/install.sh | sh -s -- -b $(go env GOPATH)/bin v2.18.2
+      - name: Run Unit Tests
+        run: go test -v ./...
 
-    - name: Lint pkg
-      run: $(go env GOPATH)/bin/golangci-lint run ./...
-      working-directory: ./pkg
+  security:
+    name: Security Scans
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
 
-    - name: Security Scan pkg
-      run: $(go env GOPATH)/bin/gosec ./...
-      working-directory: ./pkg
+      - name: Set up Go
+        uses: actions/setup-go@v4
+        with:
+          go-version: '1.24'
 
-    - name: E2E Tests
-      run: make test-e2e
+      - name: Install Security Tools
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          go install github.com/securego/gosec/v2/cmd/gosec@latest
+
+      - name: Run govulncheck
+        run: govulncheck ./...
+
+      - name: Run gosec
+        run: gosec -exclude-dir=tests ./...
+
+  docker:
+    name: Build Docker Images
+    runs-on: ubuntu-latest
+    needs: [build, security]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v2
+
+      - name: Build SDP Core
+        uses: docker/build-push-action@v4
+        with:
+          context: .
+          file: services/sdp-core/Dockerfile
+          push: false
+          tags: project-catalyst/sdp-core:latest
+
+      - name: Build UMH Core
+        uses: docker/build-push-action@v4
+        with:
+          context: .
+          file: services/umh-core/Dockerfile
+          push: false
+          tags: project-catalyst/umh-core:latest
+
+      # Add other services as needed

@@ -1,0 +1,137 @@
+version: '3.8'
+
+services:
+  # DBaaS Mocks / Local Instances
+  mongodb:
+    image: mongo:6.0
+    ports:
+      - "27017:27017"
+    environment:
+      - MONGO_INITDB_DATABASE=catalyst
+    volumes:
+      - mongodb_data:/data/db
+
+  dragonfly:
+    image: docker.dragonflydb.io/dragonflydb/dragonfly
+    ports:
+      - "6379:6379"
+    ulimits:
+      memlock: -1
+    volumes:
+      - dragonfly_data:/data
+
+  yugabyte:
+    image: yugabytedb/yugabyte:2.19.0.0-b165
+    ports:
+      - "7000:7000"
+      - "9000:9000"
+      - "5433:5433"
+      - "9042:9042"
+    command: bin/yugabyted start --daemon=false --ui=false
+    volumes:
+      - yugabyte_data:/var/data
+
+  # Core Services
+  sdp-core:
+    build:
+      context: .
+      dockerfile: services/sdp-core/Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      - DBAAS_MONGODB_URI=mongodb://mongodb:27017
+      - DBAAS_REDIS_ADDRS=dragonfly:6379
+      - LOG_LEVEL=debug
+    depends_on:
+      - mongodb
+      - dragonfly
+
+  umh-core:
+    build:
+      context: .
+      dockerfile: services/umh-core/Dockerfile
+    ports:
+      - "8081:8081"
+    environment:
+      - DBAAS_MONGODB_URI=mongodb://mongodb:27017
+      - DBAAS_REDIS_ADDRS=dragonfly:6379
+    depends_on:
+      - mongodb
+      - dragonfly
+
+  ocs:
+    build:
+      context: .
+      dockerfile: services/ocs/Dockerfile
+    ports:
+      - "8086:8086"
+    environment:
+      - DBAAS_YUGABYTE_HOST=yugabyte
+      - DBAAS_YUGABYTE_PORT=5433
+      - DBAAS_YUGABYTE_USER=yugabyte
+      - DBAAS_YUGABYTE_PASSWORD=yugabyte
+      - DBAAS_YUGABYTE_DB=yugabyte
+      - DBAAS_DRAGONFLY_ADDR=dragonfly:6379
+    depends_on:
+      - yugabyte
+      - dragonfly
+
+  messaging-hub:
+    build:
+      context: .
+      dockerfile: services/messaging-hub/Dockerfile
+    ports:
+      - "8085:8085"
+    environment:
+      - DBAAS_REDIS_ADDRS=dragonfly:6379
+    depends_on:
+      - dragonfly
+
+  compliance-service:
+    build:
+      context: .
+      dockerfile: services/compliance-service/Dockerfile
+    ports:
+      - "8082:8082"
+    environment:
+      - DBAAS_MONGODB_URI=mongodb://mongodb:27017
+    depends_on:
+      - mongodb
+
+  firewall-service:
+    build:
+      context: .
+      dockerfile: services/firewall-service/Dockerfile
+    ports:
+      - "8083:8083"
+    environment:
+      - DBAAS_REDIS_ADDRS=dragonfly:6379
+    depends_on:
+      - dragonfly
+
+  interactive-gateway:
+    build:
+      context: .
+      dockerfile: services/interactive-gateway/Dockerfile
+    ports:
+      - "8084:8084"
+    environment:
+      - DBAAS_REDIS_ADDRS=dragonfly:6379
+    depends_on:
+      - dragonfly
+
+  workflow-engine:
+    build:
+      context: .
+      dockerfile: services/workflow-engine/Dockerfile
+    ports:
+      - "8087:8087"
+    environment:
+      - DBAAS_MONGODB_URI=mongodb://mongodb:27017
+    depends_on:
+      - mongodb
+
+volumes:
+  mongodb_data:
+  dragonfly_data:
+  yugabyte_data:

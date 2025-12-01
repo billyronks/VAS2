@@ -12,32 +12,32 @@ import (
 
 // CacheOptimizer provides intelligent multi-layer caching
 type CacheOptimizer struct {
-	l1Cache        *LocalCache        // In-memory, ultra-fast (microseconds)
-	l2Cache        *DistributedCache  // Redis, fast (milliseconds)
-	l3Cache        *CDNCache          // Edge cache for static content
-	smartEviction  *SmartEvictionEngine
-	prefetcher     *IntelligentPrefetcher
+	l1Cache           *LocalCache       // In-memory, ultra-fast (microseconds)
+	l2Cache           *DistributedCache // Redis, fast (milliseconds)
+	l3Cache           *CDNCache         // Edge cache for static content
+	smartEviction     *SmartEvictionEngine
+	prefetcher        *IntelligentPrefetcher
 	compressionEngine *CompressionEngine
-	cacheWarmer    *CacheWarmer
-	analytics      *CacheAnalytics
-	config         *CacheConfig
-	mu             sync.RWMutex
+	cacheWarmer       *CacheWarmer
+	analytics         *CacheAnalytics
+	config            *CacheConfig
+	mu                sync.RWMutex
 }
 
 // CacheConfig holds caching configuration
 type CacheConfig struct {
-	L1Enabled          bool
-	L1MaxSize          int // MB
-	L1TTL              time.Duration
-	L2Enabled          bool
-	L2MaxSize          int // MB
-	L2TTL              time.Duration
-	L3Enabled          bool
-	SmartEviction      bool
+	L1Enabled           bool
+	L1MaxSize           int // MB
+	L1TTL               time.Duration
+	L2Enabled           bool
+	L2MaxSize           int // MB
+	L2TTL               time.Duration
+	L3Enabled           bool
+	SmartEviction       bool
 	IntelligentPrefetch bool
-	Compression        bool
-	CacheWarming       bool
-	MLPredictive       bool
+	Compression         bool
+	CacheWarming        bool
+	MLPredictive        bool
 }
 
 // LocalCache is L1 in-memory cache
@@ -51,10 +51,10 @@ type LocalCache struct {
 
 // DistributedCache is L2 distributed cache
 type DistributedCache struct {
-	nodes     []string
-	hits      int64
-	misses    int64
-	mu        sync.RWMutex
+	nodes  []string
+	hits   int64
+	misses int64
+	mu     sync.RWMutex
 }
 
 // CDNCache is L3 edge cache
@@ -66,36 +66,36 @@ type CDNCache struct {
 
 // SmartEvictionEngine uses ML to predict cache eviction
 type SmartEvictionEngine struct {
-	enabled    bool
-	algorithm  string // LRU, LFU, LIRS, ML-based
+	enabled     bool
+	algorithm   string // LRU, LFU, LIRS, ML-based
 	predictions []EvictionPrediction
-	mu         sync.RWMutex
+	mu          sync.RWMutex
 }
 
 // EvictionPrediction predicts items to evict
 type EvictionPrediction struct {
-	Key              string
+	Key               string
 	AccessProbability float64
-	LastAccessed     time.Time
-	AccessCount      int64
-	ShouldEvict      bool
+	LastAccessed      time.Time
+	AccessCount       int64
+	ShouldEvict       bool
 }
 
 // IntelligentPrefetcher prefetches data based on access patterns
 type IntelligentPrefetcher struct {
-	enabled       bool
-	patterns      []AccessPattern
-	predictions   []PrefetchPrediction
-	hitRate       float64
-	mu            sync.RWMutex
+	enabled     bool
+	patterns    []AccessPattern
+	predictions []PrefetchPrediction
+	hitRate     float64
+	mu          sync.RWMutex
 }
 
 // AccessPattern represents user access patterns
 type AccessPattern struct {
-	Sequence      []string
-	Frequency     int
-	LastSeen      time.Time
-	Confidence    float64
+	Sequence   []string
+	Frequency  int
+	LastSeen   time.Time
+	Confidence float64
 }
 
 // PrefetchPrediction predicts what to prefetch
@@ -108,41 +108,41 @@ type PrefetchPrediction struct {
 
 // CompressionEngine handles intelligent compression
 type CompressionEngine struct {
-	enabled        bool
-	algorithm      string // zstd, lz4, snappy
-	minSize        int    // Minimum size to compress
+	enabled          bool
+	algorithm        string // zstd, lz4, snappy
+	minSize          int    // Minimum size to compress
 	compressionRatio float64
-	mu             sync.RWMutex
+	mu               sync.RWMutex
 }
 
 // CacheWarmer warms cache with frequently accessed data
 type CacheWarmer struct {
-	enabled    bool
-	schedule   string
-	items      []WarmupItem
-	mu         sync.RWMutex
+	enabled  bool
+	schedule string
+	items    []WarmupItem
+	mu       sync.RWMutex
 }
 
 // WarmupItem represents an item to warm up
 type WarmupItem struct {
-	Key       string
-	Priority  int
-	TTL       time.Duration
-	WarmedAt  time.Time
+	Key      string
+	Priority int
+	TTL      time.Duration
+	WarmedAt time.Time
 }
 
 // CacheAnalytics tracks cache performance
 type CacheAnalytics struct {
-	totalRequests  int64
-	l1Hits         int64
-	l2Hits         int64
-	l3Hits         int64
-	misses         int64
-	avgLatency     time.Duration
-	hitRate        float64
-	memoryUsed     int64
+	totalRequests   int64
+	l1Hits          int64
+	l2Hits          int64
+	l3Hits          int64
+	misses          int64
+	avgLatency      time.Duration
+	hitRate         float64
+	memoryUsed      int64
 	compressionRate float64
-	mu             sync.RWMutex
+	mu              sync.RWMutex
 }
 
 // NewCacheOptimizer creates a new cache optimizer
@@ -245,7 +245,7 @@ func (c *CacheOptimizer) Get(ctx context.Context, key string) ([]byte, error) {
 			c.recordHit("L2", time.Since(start))
 			// Promote to L1
 			if c.l1Cache != nil {
-				c.l1Cache.Set(key, value)
+				_ = c.l1Cache.Set(key, value)
 			}
 			return value, nil
 		}
@@ -258,10 +258,10 @@ func (c *CacheOptimizer) Get(ctx context.Context, key string) ([]byte, error) {
 			c.recordHit("L3", time.Since(start))
 			// Promote to L2 and L1
 			if c.l2Cache != nil {
-				c.l2Cache.Set(key, value, c.config.L2TTL)
+				_ = c.l2Cache.Set(key, value, c.config.L2TTL)
 			}
 			if c.l1Cache != nil {
-				c.l1Cache.Set(key, value)
+				_ = c.l1Cache.Set(key, value)
 			}
 			return value, nil
 		}
@@ -300,7 +300,7 @@ func (c *CacheOptimizer) Set(ctx context.Context, key string, value []byte, ttl 
 
 	// Set in L3 (for static content)
 	if c.l3Cache != nil && c.l3Cache.enabled {
-		c.l3Cache.Set(key, value)
+		_ = c.l3Cache.Set(key, value)
 	}
 
 	return nil
@@ -445,6 +445,7 @@ func (c *CacheOptimizer) PredictAndPrefetch(ctx context.Context, currentKey stri
 	// Prefetch predicted keys
 	go func() {
 		// In production, fetch and cache predicted data
+		_ = nextKey // Prevent unused variable error
 	}()
 
 	return nil

@@ -1,6 +1,6 @@
 module github.com/abiolaogu/VAS/project-catalyst/cmd/catalyst-cli
 
-go 1.22
+go 1.24
 
 require (
 	github.com/abiolaogu/VAS/project-catalyst v0.0.0

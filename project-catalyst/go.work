@@ -2,9 +2,12 @@ go 1.24.0
 
 use ./pkg
 
-use ./services/sdp-core
-
-use ./services/umh-core
+use (
+	./services/sdp-core
+	./services/umh-core
+	./services/ocs
+	./services/workflow-engine
+)
 
 use ./services/firewall-service
 
@@ -13,5 +16,7 @@ use ./services/interactive-gateway
 use ./services/compliance-service
 
 use ./services/messaging-hub
+
+use ./infrastructure
 
 use ./tests/e2e

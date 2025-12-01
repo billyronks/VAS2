@@ -18,63 +18,108 @@ import (
 
 	"github.com/project-catalyst/pkg/auth"
 	"github.com/project-catalyst/pkg/config"
+	"github.com/project-catalyst/pkg/database/mongodb"
 	"github.com/project-catalyst/pkg/logging"
 	"github.com/project-catalyst/pkg/messaging"
 	"github.com/project-catalyst/pkg/observability"
 	"github.com/project-catalyst/pkg/server"
+	"go.mongodb.org/mongo-driver/bson"
 )
 
 type auditRecord struct {
-	ID        string    `json:"id"`
-	TenantID  string    `json:"tenantId"`
-	Actor     string    `json:"actor"`
-	Action    string    `json:"action"`
-	CreatedAt time.Time `json:"createdAt"`
+	ID        string    `json:"id" bson:"_id"`
+	TenantID  string    `json:"tenantId" bson:"tenant_id"`
+	Actor     string    `json:"actor" bson:"actor"`
+	Action    string    `json:"action" bson:"action"`
+	CreatedAt time.Time `json:"createdAt" bson:"created_at"`
 }
 
 type template struct {
-	Code         string   `json:"code"`
-	Name         string   `json:"name"`
-	Jurisdiction string   `json:"jurisdiction"`
-	Controls     []string `json:"controls"`
+	Code         string   `json:"code" bson:"code"`
+	Name         string   `json:"name" bson:"name"`
+	Jurisdiction string   `json:"jurisdiction" bson:"jurisdiction"`
+	Controls     []string `json:"controls" bson:"controls"`
 }
 
 type complianceState struct {
-	sync.RWMutex
-	audits    []auditRecord
-	templates []template
+	client *mongodb.Client
 }
 
-func newComplianceState() *complianceState {
-	return &complianceState{
-		audits: []auditRecord{},
-		templates: []template{
-			{Code: "gdpr", Name: "GDPR", Jurisdiction: "EU", Controls: []string{"Data minimization", "Right to erasure"}},
-			{Code: "tcpa", Name: "TCPA", Jurisdiction: "US", Controls: []string{"Consent tracking", "Opt-out workflows"}},
-		},
+func newComplianceState(client *mongodb.Client) *complianceState {
+	// Seed templates if needed
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	coll := client.Collection("templates")
+	count, _ := coll.CountDocuments(ctx, bson.M{})
+	if count == 0 {
+		templates := []interface{}{
+			template{Code: "gdpr", Name: "GDPR", Jurisdiction: "EU", Controls: []string{"Data minimization", "Right to erasure"}},
+			template{Code: "tcpa", Name: "TCPA", Jurisdiction: "US", Controls: []string{"Consent tracking", "Opt-out workflows"}},
+		}
+		_, _ = coll.InsertMany(ctx, templates)
 	}
+
+	return &complianceState{client: client}
 }
 
 func (s *complianceState) addAudit(record auditRecord) {
-	s.Lock()
-	defer s.Unlock()
-	s.audits = append(s.audits, record)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	coll := s.client.Collection("audits")
+	_, err := coll.InsertOne(ctx, record)
+	if err != nil {
+		logging.NewLogger("compliance-service").Error("failed to add audit", "error", err)
+	}
 }
 
 func (s *complianceState) searchAudits(tenant, actor string) []auditRecord {
-	s.RLock()
-	defer s.RUnlock()
-	res := []auditRecord{}
-	for _, record := range s.audits {
-		if tenant != "" && record.TenantID != tenant {
-			continue
-		}
-		if actor != "" && record.Actor != actor {
-			continue
-		}
-		res = append(res, record)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	filter := bson.M{}
+	if tenant != "" {
+		filter["tenant_id"] = tenant
 	}
-	return res
+	if actor != "" {
+		filter["actor"] = actor
+	}
+
+	coll := s.client.Collection("audits")
+	cursor, err := coll.Find(ctx, filter)
+	if err != nil {
+		logging.NewLogger("compliance-service").Error("failed to search audits", "error", err)
+		return []auditRecord{}
+	}
+	defer cursor.Close(ctx)
+
+	var results []auditRecord
+	if err := cursor.All(ctx, &results); err != nil {
+		logging.NewLogger("compliance-service").Error("failed to decode audits", "error", err)
+		return []auditRecord{}
+	}
+	return results
+}
+
+func (s *complianceState) listTemplates() []template {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	coll := s.client.Collection("templates")
+	cursor, err := coll.Find(ctx, bson.M{})
+	if err != nil {
+		logging.NewLogger("compliance-service").Error("failed to list templates", "error", err)
+		return []template{}
+	}
+	defer cursor.Close(ctx)
+
+	var results []template
+	if err := cursor.All(ctx, &results); err != nil {
+		logging.NewLogger("compliance-service").Error("failed to decode templates", "error", err)
+		return []template{}
+	}
+	return results
 }
 
 func main() {
@@ -90,7 +135,17 @@ func main() {
 	secret := os.Getenv("COMPLIANCE_JWT_SECRET")
 	authValidator := auth.Validator{Issuer: cfg.JWTIssuer, Audiences: cfg.AllowedAudiences, Secret: []byte(secret)}
 
-	state := newComplianceState()
+	mongoClient, err := mongodb.NewClient(context.Background(), mongodb.Config{
+		URI:      cfg.DBaaSMongoDBURI,
+		Database: "compliance_service",
+	})
+	if err != nil {
+		logger.Error("failed to connect to mongodb", "error", err)
+		panic(err)
+	}
+	defer mongoClient.Close(context.Background())
+
+	state := newComplianceState(mongoClient)
 	producer := messaging.NewProducer(cfg.KafkaBrokers, "vas.compliance.audit", cfg.ServiceName)
 	defer producer.Close()
 
@@ -126,11 +181,11 @@ func main() {
 			http.NotFound(w, r)
 			return
 		}
-		respondJSON(w, state.templates)
+		respondJSON(w, state.listTemplates())
 	})))
 
 	tlsConfig := loadTLSConfig(cfg)
-	httpServer := server.NewHTTPServer(mux, addrFromPort(cfg.HTTPPort), tlsConfig)
+	httpServer := server.NewHTTPServer(mux, addrFromPort(cfg.HTTPPort), &server.Config{TLSConfig: tlsConfig})
 	grpcServer, err := server.NewGRPCServer(addrFromPort(cfg.GRPCPort), tlsConfig)
 	if err != nil {
 		logger.Error("grpc", "error", err)

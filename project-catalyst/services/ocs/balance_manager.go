@@ -8,15 +8,16 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/project-catalyst/pkg/database/yugabyte"
 	"github.com/shopspring/decimal"
 )
 
 // BalanceManager handles all balance-related operations
 type BalanceManager struct {
-	config         *Config
-	accounts       sync.Map // In-memory cache for balance accounts
-	reservations   sync.Map // Active reservations
-	mu             sync.RWMutex
+	config *Config
+	client *yugabyte.Client
+	mu     sync.RWMutex
 }
 
 // BalanceReservation represents a temporary balance hold
@@ -30,80 +31,78 @@ type BalanceReservation struct {
 	Status        string
 }
 
-func NewBalanceManager(config *Config) (*BalanceManager, error) {
+func NewBalanceManager(config *Config, client *yugabyte.Client) (*BalanceManager, error) {
 	bm := &BalanceManager{
 		config: config,
+		client: client,
 	}
 
-	// Initialize with some test accounts
-	if err := bm.initializeTestAccounts(); err != nil {
-		return nil, fmt.Errorf("failed to initialize test accounts: %w", err)
-	}
+	// Initialize schema if needed (simplified for this task)
+	// In production, use proper migrations
+	ctx := context.Background()
+	_ = bm.client.Exec(ctx, "default", yugabyte.TierPro, `
+		CREATE TABLE IF NOT EXISTS balance_accounts (
+			subscriber_id TEXT PRIMARY KEY,
+			account_id TEXT,
+			account_type TEXT,
+			main_balance DECIMAL,
+			bonus_balance DECIMAL,
+			promotional_balance DECIMAL,
+			currency TEXT,
+			status TEXT,
+			expiry_date TIMESTAMP,
+			created_at TIMESTAMP,
+			updated_at TIMESTAMP
+		);
+		CREATE TABLE IF NOT EXISTS balance_buckets (
+			bucket_id TEXT PRIMARY KEY,
+			subscriber_id TEXT,
+			bucket_type TEXT,
+			quota DECIMAL,
+			used DECIMAL,
+			remaining DECIMAL,
+			unit TEXT,
+			expiry_date TIMESTAMP,
+			priority INT
+		);
+		CREATE TABLE IF NOT EXISTS reservations (
+			reservation_id TEXT PRIMARY KEY,
+			account_id TEXT,
+			subscriber_id TEXT,
+			amount DECIMAL,
+			reserved_at TIMESTAMP,
+			expires_at TIMESTAMP,
+			status TEXT
+		);
+	`)
 
 	log.Println("Balance Manager initialized successfully")
 	return bm, nil
 }
 
-// initializeTestAccounts creates some test balance accounts
-func (bm *BalanceManager) initializeTestAccounts() error {
-	testAccounts := []BalanceAccount{
-		{
-			AccountID:          "acc-001",
-			SubscriberID:       "sub-001",
-			AccountType:        AccountTypePrepaid,
-			MainBalance:        decimal.NewFromFloat(100.00),
-			BonusBalance:       decimal.NewFromFloat(10.00),
-			PromotionalBalance: decimal.NewFromFloat(5.00),
-			Currency:           "USD",
-			Status:             AccountStatusActive,
-			ExpiryDate:         time.Now().AddDate(1, 0, 0),
-			CreatedAt:          time.Now(),
-			UpdatedAt:          time.Now(),
-			Buckets: []BalanceBucket{
-				{
-					BucketID:   "bucket-data-001",
-					AccountID:  "acc-001",
-					BucketType: BucketTypeData,
-					Quota:      decimal.NewFromInt(10240), // 10GB in MB
-					Used:       decimal.NewFromInt(2048),  // 2GB used
-					Remaining:  decimal.NewFromInt(8192),  // 8GB remaining
-					Unit:       UnitBytes,
-					ExpiryDate: time.Now().AddDate(0, 1, 0),
-					Priority:   1,
-				},
-			},
-		},
-		{
-			AccountID:    "acc-002",
-			SubscriberID: "sub-002",
-			AccountType:  AccountTypePostpaid,
-			MainBalance:  decimal.NewFromFloat(0.00),
-			CreditLimit:  decimal.NewFromFloat(500.00),
-			Currency:     "USD",
-			Status:       AccountStatusActive,
-			BillCycle:    1,
-			CreatedAt:    time.Now(),
-			UpdatedAt:    time.Now(),
-		},
-	}
-
-	for _, acc := range testAccounts {
-		bm.accounts.Store(acc.SubscriberID, acc)
-	}
-
-	log.Printf("Initialized %d test accounts", len(testAccounts))
-	return nil
-}
+// initializeTestAccounts removed in favor of DB persistence
 
 // GetBalance retrieves the balance for a subscriber
 func (bm *BalanceManager) GetBalance(ctx context.Context, subscriberID string) (*BalanceAccount, error) {
-	value, exists := bm.accounts.Load(subscriberID)
-	if !exists {
+	rows, err := bm.client.Query(ctx, "default", yugabyte.TierPro, `
+		SELECT account_id, subscriber_id, account_type, main_balance, bonus_balance, promotional_balance, currency, status, expiry_date 
+		FROM balance_accounts WHERE subscriber_id = $1
+	`, subscriberID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query balance: %w", err)
+	}
+	defer rows.Close()
+
+	if !rows.Next() {
 		return nil, fmt.Errorf("account not found for subscriber %s", subscriberID)
 	}
 
-	account := value.(BalanceAccount)
-	return &account, nil
+	var acc BalanceAccount
+	if err := rows.Scan(&acc.AccountID, &acc.SubscriberID, &acc.AccountType, &acc.MainBalance, &acc.BonusBalance, &acc.PromotionalBalance, &acc.Currency, &acc.Status, &acc.ExpiryDate); err != nil {
+		return nil, fmt.Errorf("failed to scan balance: %w", err)
+	}
+
+	return &acc, nil
 }
 
 // CheckBalance checks if sufficient balance is available
@@ -132,61 +131,56 @@ func (bm *BalanceManager) CheckBalance(ctx context.Context, subscriberID string,
 
 // DeductBalance deducts amount from subscriber's balance
 func (bm *BalanceManager) DeductBalance(ctx context.Context, subscriberID string, amount decimal.Decimal) error {
-	bm.mu.Lock()
-	defer bm.mu.Unlock()
-
-	account, err := bm.GetBalance(ctx, subscriberID)
-	if err != nil {
-		return err
-	}
-
-	// Deduct from balances in priority order: promotional -> bonus -> main
-	remaining := amount
-
-	// 1. Deduct from promotional balance
-	if account.PromotionalBalance.GreaterThan(decimal.Zero) {
-		if account.PromotionalBalance.GreaterThanOrEqual(remaining) {
-			account.PromotionalBalance = account.PromotionalBalance.Sub(remaining)
-			remaining = decimal.Zero
-		} else {
-			remaining = remaining.Sub(account.PromotionalBalance)
-			account.PromotionalBalance = decimal.Zero
+	return bm.client.Transaction(ctx, "default", yugabyte.TierPro, func(tx pgx.Tx) error {
+		// Get current balance
+		var mainBal, bonusBal, promoBal decimal.Decimal
+		var accType string
+		err := tx.QueryRow(ctx, `SELECT main_balance, bonus_balance, promotional_balance, account_type FROM balance_accounts WHERE subscriber_id = $1 FOR UPDATE`, subscriberID).Scan(&mainBal, &bonusBal, &promoBal, &accType)
+		if err != nil {
+			return fmt.Errorf("failed to get balance: %w", err)
 		}
-	}
 
-	// 2. Deduct from bonus balance
-	if remaining.GreaterThan(decimal.Zero) && account.BonusBalance.GreaterThan(decimal.Zero) {
-		if account.BonusBalance.GreaterThanOrEqual(remaining) {
-			account.BonusBalance = account.BonusBalance.Sub(remaining)
-			remaining = decimal.Zero
-		} else {
-			remaining = remaining.Sub(account.BonusBalance)
-			account.BonusBalance = decimal.Zero
-		}
-	}
+		remaining := amount
 
-	// 3. Deduct from main balance
-	if remaining.GreaterThan(decimal.Zero) {
-		if account.MainBalance.GreaterThanOrEqual(remaining) {
-			account.MainBalance = account.MainBalance.Sub(remaining)
-			remaining = decimal.Zero
-		} else {
-			// Insufficient balance
-			if account.AccountType == AccountTypePrepaid {
-				return fmt.Errorf("insufficient balance")
+		// 1. Deduct from promotional
+		if promoBal.GreaterThan(decimal.Zero) {
+			if promoBal.GreaterThanOrEqual(remaining) {
+				promoBal = promoBal.Sub(remaining)
+				remaining = decimal.Zero
+			} else {
+				remaining = remaining.Sub(promoBal)
+				promoBal = decimal.Zero
 			}
-			// For postpaid, allow negative balance up to credit limit
-			account.MainBalance = account.MainBalance.Sub(remaining)
 		}
-	}
 
-	account.UpdatedAt = time.Now()
-	bm.accounts.Store(subscriberID, *account)
+		// 2. Deduct from bonus
+		if remaining.GreaterThan(decimal.Zero) && bonusBal.GreaterThan(decimal.Zero) {
+			if bonusBal.GreaterThanOrEqual(remaining) {
+				bonusBal = bonusBal.Sub(remaining)
+				remaining = decimal.Zero
+			} else {
+				remaining = remaining.Sub(bonusBal)
+				bonusBal = decimal.Zero
+			}
+		}
 
-	log.Printf("Deducted %.2f from subscriber %s, new balance: %.2f",
-		amount, subscriberID, account.MainBalance)
+		// 3. Deduct from main
+		if remaining.GreaterThan(decimal.Zero) {
+			if mainBal.GreaterThanOrEqual(remaining) {
+				mainBal = mainBal.Sub(remaining)
+				remaining = decimal.Zero
+			} else {
+				if accType == string(AccountTypePrepaid) {
+					return fmt.Errorf("insufficient balance")
+				}
+				mainBal = mainBal.Sub(remaining)
+			}
+		}
 
-	return nil
+		// Update balance
+		_, err = tx.Exec(ctx, `UPDATE balance_accounts SET main_balance=$1, bonus_balance=$2, promotional_balance=$3, updated_at=NOW() WHERE subscriber_id=$4`, mainBal, bonusBal, promoBal, subscriberID)
+		return err
+	})
 }
 
 // ReserveBalance reserves balance for future deduction
@@ -217,9 +211,16 @@ func (bm *BalanceManager) ReserveBalance(ctx context.Context, subscriberID strin
 		Status:        "active",
 	}
 
-	bm.reservations.Store(reservation.ReservationID, *reservation)
+	err = bm.client.Exec(ctx, "default", yugabyte.TierPro, `
+		INSERT INTO reservations (reservation_id, account_id, subscriber_id, amount, reserved_at, expires_at, status)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+	`, reservation.ReservationID, reservation.AccountID, reservation.SubscriberID, reservation.Amount, reservation.ReservedAt, reservation.ExpiresAt, reservation.Status)
 
-	log.Printf("Reserved %.2f for subscriber %s (reservation: %s)",
+	if err != nil {
+		return nil, fmt.Errorf("failed to create reservation: %w", err)
+	}
+
+	log.Printf("Reserved %s for subscriber %s (reservation: %s)",
 		amount, subscriberID, reservation.ReservationID)
 
 	return reservation, nil
@@ -227,12 +228,21 @@ func (bm *BalanceManager) ReserveBalance(ctx context.Context, subscriberID strin
 
 // ReleaseReservation releases a balance reservation
 func (bm *BalanceManager) ReleaseReservation(ctx context.Context, reservationID string, usedAmount decimal.Decimal) error {
-	value, exists := bm.reservations.Load(reservationID)
-	if !exists {
+	// Get reservation
+	var reservation BalanceReservation
+	rows, err := bm.client.Query(ctx, "default", yugabyte.TierPro, `SELECT subscriber_id, amount FROM reservations WHERE reservation_id = $1`, reservationID)
+	if err != nil {
+		return fmt.Errorf("failed to query reservation: %w", err)
+	}
+	defer rows.Close()
+
+	if !rows.Next() {
 		return fmt.Errorf("reservation %s not found", reservationID)
 	}
 
-	reservation := value.(BalanceReservation)
+	if err := rows.Scan(&reservation.SubscriberID, &reservation.Amount); err != nil {
+		return fmt.Errorf("failed to scan reservation: %w", err)
+	}
 
 	// Deduct the used amount
 	if usedAmount.GreaterThan(decimal.Zero) {
@@ -242,107 +252,99 @@ func (bm *BalanceManager) ReleaseReservation(ctx context.Context, reservationID 
 	}
 
 	// Remove reservation
-	bm.reservations.Delete(reservationID)
+	_ = bm.client.Exec(ctx, "default", yugabyte.TierPro, `DELETE FROM reservations WHERE reservation_id = $1`, reservationID)
 
-	log.Printf("Released reservation %s, deducted %.2f", reservationID, usedAmount)
+	log.Printf("Released reservation %s, deducted %s", reservationID, usedAmount)
 
 	return nil
 }
 
 // TopUp adds balance to subscriber's account
 func (bm *BalanceManager) TopUp(ctx context.Context, subscriberID string, amount decimal.Decimal, transactionType string) error {
-	bm.mu.Lock()
-	defer bm.mu.Unlock()
+	return bm.client.Transaction(ctx, "default", yugabyte.TierPro, func(tx pgx.Tx) error {
+		// Determine which column to update
+		column := "main_balance"
+		switch transactionType {
+		case "main":
+			column = "main_balance"
+		case "bonus":
+			column = "bonus_balance"
+		case "promotional":
+			column = "promotional_balance"
+		default:
+			column = "main_balance"
+		}
 
-	account, err := bm.GetBalance(ctx, subscriberID)
-	if err != nil {
-		return err
-	}
-
-	// Add to appropriate balance based on transaction type
-	switch transactionType {
-	case "main":
-		account.MainBalance = account.MainBalance.Add(amount)
-	case "bonus":
-		account.BonusBalance = account.BonusBalance.Add(amount)
-	case "promotional":
-		account.PromotionalBalance = account.PromotionalBalance.Add(amount)
-	default:
-		account.MainBalance = account.MainBalance.Add(amount)
-	}
-
-	account.UpdatedAt = time.Now()
-	bm.accounts.Store(subscriberID, *account)
-
-	log.Printf("Topped up %.2f to subscriber %s, new balance: %.2f",
-		amount, subscriberID, account.MainBalance)
-
-	return nil
+		query := fmt.Sprintf("UPDATE balance_accounts SET %s = %s + $1, updated_at = NOW() WHERE subscriber_id = $2", column, column)
+		_, err := tx.Exec(ctx, query, amount, subscriberID)
+		if err != nil {
+			return fmt.Errorf("failed to top up balance: %w", err)
+		}
+		return nil
+	})
 }
 
 // TransferBalance transfers balance between subscribers
 func (bm *BalanceManager) TransferBalance(ctx context.Context, fromSubscriberID, toSubscriberID string, amount decimal.Decimal) error {
-	bm.mu.Lock()
-	defer bm.mu.Unlock()
+	return bm.client.Transaction(ctx, "default", yugabyte.TierPro, func(tx pgx.Tx) error {
+		// 1. Deduct from source (main balance only for transfer)
+		var mainBal decimal.Decimal
+		err := tx.QueryRow(ctx, `SELECT main_balance FROM balance_accounts WHERE subscriber_id = $1 FOR UPDATE`, fromSubscriberID).Scan(&mainBal)
+		if err != nil {
+			return fmt.Errorf("failed to get source balance: %w", err)
+		}
 
-	// Check source balance
-	sufficient, _, err := bm.CheckBalance(ctx, fromSubscriberID, amount)
-	if err != nil {
-		return err
-	}
+		if mainBal.LessThan(amount) {
+			return fmt.Errorf("insufficient balance for transfer")
+		}
 
-	if !sufficient {
-		return fmt.Errorf("insufficient balance for transfer")
-	}
+		_, err = tx.Exec(ctx, `UPDATE balance_accounts SET main_balance = main_balance - $1, updated_at = NOW() WHERE subscriber_id = $2`, amount, fromSubscriberID)
+		if err != nil {
+			return fmt.Errorf("failed to deduct from source: %w", err)
+		}
 
-	// Deduct from source
-	if err := bm.DeductBalance(ctx, fromSubscriberID, amount); err != nil {
-		return err
-	}
+		// 2. Add to destination
+		_, err = tx.Exec(ctx, `UPDATE balance_accounts SET main_balance = main_balance + $1, updated_at = NOW() WHERE subscriber_id = $2`, amount, toSubscriberID)
+		if err != nil {
+			return fmt.Errorf("failed to add to destination: %w", err)
+		}
 
-	// Add to destination
-	if err := bm.TopUp(ctx, toSubscriberID, amount, "main"); err != nil {
-		// Rollback: add back to source
-		bm.TopUp(ctx, fromSubscriberID, amount, "main")
-		return err
-	}
-
-	log.Printf("Transferred %.2f from %s to %s", amount, fromSubscriberID, toSubscriberID)
-
-	return nil
+		return nil
+	})
 }
 
 // UpdateBucket updates usage in a balance bucket
 func (bm *BalanceManager) UpdateBucket(ctx context.Context, subscriberID string, bucketType BucketType, usedAmount decimal.Decimal) error {
-	bm.mu.Lock()
-	defer bm.mu.Unlock()
+	// This requires a more complex update or a separate table for buckets.
+	// Assuming balance_buckets table exists as per schema init.
+	return bm.client.Transaction(ctx, "default", yugabyte.TierPro, func(tx pgx.Tx) error {
+		// Find matching bucket
+		var bucketID string
+		var quota, used decimal.Decimal
 
-	account, err := bm.GetBalance(ctx, subscriberID)
-	if err != nil {
-		return err
-	}
-
-	// Find matching bucket
-	for i, bucket := range account.Buckets {
-		if bucket.BucketType == bucketType {
-			bucket.Used = bucket.Used.Add(usedAmount)
-			bucket.Remaining = bucket.Quota.Sub(bucket.Used)
-			account.Buckets[i] = bucket
-			break
+		// Simple query to find first bucket of type
+		err := tx.QueryRow(ctx, `SELECT bucket_id, quota, used FROM balance_buckets WHERE subscriber_id = $1 AND bucket_type = $2 FOR UPDATE`, subscriberID, bucketType).Scan(&bucketID, &quota, &used)
+		if err != nil {
+			if err == pgx.ErrNoRows {
+				return fmt.Errorf("bucket not found")
+			}
+			return fmt.Errorf("failed to get bucket: %w", err)
 		}
-	}
 
-	account.UpdatedAt = time.Now()
-	bm.accounts.Store(subscriberID, *account)
+		newUsed := used.Add(usedAmount)
+		remaining := quota.Sub(newUsed)
 
-	return nil
+		_, err = tx.Exec(ctx, `UPDATE balance_buckets SET used = $1, remaining = $2 WHERE bucket_id = $3`, newUsed, remaining, bucketID)
+		if err != nil {
+			return fmt.Errorf("failed to update bucket: %w", err)
+		}
+
+		return nil
+	})
 }
 
 // CreateAccount creates a new balance account
 func (bm *BalanceManager) CreateAccount(ctx context.Context, account *BalanceAccount) error {
-	bm.mu.Lock()
-	defer bm.mu.Unlock()
-
 	if account.AccountID == "" {
 		account.AccountID = uuid.New().String()
 	}
@@ -350,7 +352,14 @@ func (bm *BalanceManager) CreateAccount(ctx context.Context, account *BalanceAcc
 	account.CreatedAt = time.Now()
 	account.UpdatedAt = time.Now()
 
-	bm.accounts.Store(account.SubscriberID, *account)
+	err := bm.client.Exec(ctx, "default", yugabyte.TierPro, `
+		INSERT INTO balance_accounts (subscriber_id, account_id, account_type, main_balance, bonus_balance, promotional_balance, currency, status, expiry_date, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+	`, account.SubscriberID, account.AccountID, account.AccountType, account.MainBalance, account.BonusBalance, account.PromotionalBalance, account.Currency, account.Status, account.ExpiryDate, account.CreatedAt, account.UpdatedAt)
+
+	if err != nil {
+		return fmt.Errorf("failed to create account: %w", err)
+	}
 
 	log.Printf("Created account %s for subscriber %s", account.AccountID, account.SubscriberID)
 

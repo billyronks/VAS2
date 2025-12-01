@@ -20,61 +20,83 @@ import (
 
 	"github.com/project-catalyst/pkg/auth"
 	"github.com/project-catalyst/pkg/config"
+	"github.com/project-catalyst/pkg/database/mongodb"
 	"github.com/project-catalyst/pkg/logging"
 	"github.com/project-catalyst/pkg/messaging"
 	"github.com/project-catalyst/pkg/observability"
 	"github.com/project-catalyst/pkg/server"
+	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
 type routePolicy struct {
-	ID       string                 `json:"id"`
-	Name     string                 `json:"name"`
-	Priority int                    `json:"priority"`
-	Criteria map[string]interface{} `json:"criteria"`
-	Actions  map[string]interface{} `json:"actions"`
+	ID       string                 `json:"id" bson:"_id"`
+	Name     string                 `json:"name" bson:"name"`
+	Priority int                    `json:"priority" bson:"priority"`
+	Criteria map[string]interface{} `json:"criteria" bson:"criteria"`
+	Actions  map[string]interface{} `json:"actions" bson:"actions"`
 }
 
 type messageRequest struct {
-	ID          string                 `json:"id"`
-	TenantID    string                 `json:"tenantId"`
-	Channel     string                 `json:"channel"`
-	Destination string                 `json:"destination"`
-	Payload     map[string]interface{} `json:"payload"`
-	Metadata    map[string]interface{} `json:"metadata"`
-	Status      string                 `json:"status"`
-	AcceptedAt  time.Time              `json:"acceptedAt"`
+	ID          string                 `json:"id" bson:"_id"`
+	TenantID    string                 `json:"tenantId" bson:"tenant_id"`
+	Channel     string                 `json:"channel" bson:"channel"`
+	Destination string                 `json:"destination" bson:"destination"`
+	Payload     map[string]interface{} `json:"payload" bson:"payload"`
+	Metadata    map[string]interface{} `json:"metadata" bson:"metadata"`
+	Status      string                 `json:"status" bson:"status"`
+	AcceptedAt  time.Time              `json:"acceptedAt" bson:"accepted_at"`
 }
 
 type umhState struct {
-	sync.RWMutex
-	routes   map[string]routePolicy
-	messages map[string]messageRequest
+	client *mongodb.Client
 }
 
-func newUMHState() *umhState {
-	return &umhState{routes: map[string]routePolicy{}, messages: map[string]messageRequest{}}
+func newUMHState(client *mongodb.Client) *umhState {
+	return &umhState{client: client}
 }
 
 func (s *umhState) listRoutes() []routePolicy {
-	s.RLock()
-	defer s.RUnlock()
-	res := make([]routePolicy, 0, len(s.routes))
-	for _, r := range s.routes {
-		res = append(res, r)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	coll := s.client.Collection("routes")
+	cursor, err := coll.Find(ctx, bson.M{})
+	if err != nil {
+		logging.NewLogger("umh-core").Error("failed to list routes", "error", err)
+		return []routePolicy{}
 	}
-	return res
+	defer cursor.Close(ctx)
+
+	var routes []routePolicy
+	if err := cursor.All(ctx, &routes); err != nil {
+		logging.NewLogger("umh-core").Error("failed to decode routes", "error", err)
+		return []routePolicy{}
+	}
+	return routes
 }
 
 func (s *umhState) putRoute(policy routePolicy) {
-	s.Lock()
-	defer s.Unlock()
-	s.routes[policy.ID] = policy
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	coll := s.client.Collection("routes")
+	opts := options.Update().SetUpsert(true)
+	_, err := coll.UpdateOne(ctx, bson.M{"_id": policy.ID}, bson.M{"$set": policy}, opts)
+	if err != nil {
+		logging.NewLogger("umh-core").Error("failed to put route", "error", err)
+	}
 }
 
 func (s *umhState) addMessage(msg messageRequest) {
-	s.Lock()
-	defer s.Unlock()
-	s.messages[msg.ID] = msg
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	coll := s.client.Collection("messages")
+	_, err := coll.InsertOne(ctx, msg)
+	if err != nil {
+		logging.NewLogger("umh-core").Error("failed to add message", "error", err)
+	}
 }
 
 func main() {
@@ -90,7 +112,17 @@ func main() {
 	secret := os.Getenv("UMH_JWT_SECRET")
 	authValidator := auth.Validator{Issuer: cfg.JWTIssuer, Audiences: cfg.AllowedAudiences, Secret: []byte(secret)}
 
-	state := newUMHState()
+	mongoClient, err := mongodb.NewClient(context.Background(), mongodb.Config{
+		URI:      cfg.DBaaSMongoDBURI,
+		Database: "umh_core",
+	})
+	if err != nil {
+		logger.Error("failed to connect to mongodb", "error", err)
+		panic(err)
+	}
+	defer mongoClient.Close(context.Background())
+
+	state := newUMHState(mongoClient)
 	producer := messaging.NewProducer(cfg.KafkaBrokers, "vas.messaging", cfg.ServiceName)
 	defer producer.Close()
 
@@ -149,7 +181,7 @@ func main() {
 	})))
 
 	tlsConfig := loadTLSConfig(cfg)
-	httpServer := server.NewHTTPServer(mux, addrFromPort(cfg.HTTPPort), tlsConfig)
+	httpServer := server.NewHTTPServer(mux, addrFromPort(cfg.HTTPPort), &server.Config{TLSConfig: tlsConfig})
 	grpcServer, err := server.NewGRPCServer(addrFromPort(cfg.GRPCPort), tlsConfig)
 	if err != nil {
 		logger.Error("grpc init", "error", err)

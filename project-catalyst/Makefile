@@ -13,7 +13,7 @@ BUILD_TIME := $(shell date -u '+%Y-%m-%d_%H:%M:%S')
 export PATH := $(HOME)/go/bin:$(PATH)
 
 # Services
-SERVICES := sdp-core umh-core firewall-service interactive-gateway compliance-service messaging-hub
+SERVICES := sdp-core umh-core firewall-service interactive-gateway compliance-service messaging-hub ocs workflow-engine
 
 # Build flags
 LDFLAGS := -ldflags "-X main.Version=$(VERSION) -X main.Commit=$(COMMIT) -X main.BuildTime=$(BUILD_TIME) -w -s"
@@ -83,12 +83,17 @@ build: $(SERVICES)
 
 $(SERVICES):
 	@echo "$(COLOR_BLUE)Building $@...$(COLOR_RESET)"
-	cd services/$@ && CGO_ENABLED=0 go build $(BUILD_FLAGS) $(LDFLAGS) -o ../../bin/$@ ./cmd
+	cd services/$@ && CGO_ENABLED=0 go build $(BUILD_FLAGS) $(LDFLAGS) -o ../../bin/$@ .
 
 ## test: Run all unit tests
 test:
 	@echo "$(COLOR_BLUE)Running tests...$(COLOR_RESET)"
-	go test -v -race -timeout 5m ./...
+	@for service in $(SERVICES); do \
+		echo "Testing $$service..."; \
+		(cd services/$$service && go test -v -race -timeout 5m ./...); \
+	done
+	@echo "Testing pkg..."
+	@(cd pkg && go test -v -race -timeout 5m ./...)
 
 ## test-coverage: Run tests with coverage
 test-coverage:

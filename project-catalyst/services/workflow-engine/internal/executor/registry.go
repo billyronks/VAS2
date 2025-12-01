@@ -129,14 +129,6 @@ type WorkflowMetrics struct {
 	LastExecution        time.Time
 }
 
-// ExecutionResult holds the result of a workflow execution
-type ExecutionResult struct {
-	Success  bool
-	Duration time.Duration
-	Output   map[string]interface{}
-	Error    error
-}
-
 // NewMetricsCollector creates a new metrics collector
 func NewMetricsCollector() *MetricsCollector {
 	return &MetricsCollector{
@@ -175,11 +167,11 @@ func (m *MetricsCollector) GetMetrics() map[string]interface{} {
 	result := make(map[string]interface{})
 	for workflowID, metrics := range m.metrics {
 		result[workflowID] = map[string]interface{}{
-			"total_executions":     metrics.TotalExecutions,
+			"total_executions":      metrics.TotalExecutions,
 			"successful_executions": metrics.SuccessfulExecutions,
-			"failed_executions":    metrics.FailedExecutions,
-			"avg_duration_ms":      metrics.AvgDuration.Milliseconds(),
-			"last_execution":       metrics.LastExecution,
+			"failed_executions":     metrics.FailedExecutions,
+			"avg_duration_ms":       metrics.AvgDuration.Milliseconds(),
+			"last_execution":        metrics.LastExecution,
 		}
 	}
 

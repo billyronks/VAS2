@@ -8,21 +8,23 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/project-catalyst/pkg/database/dragonfly"
 	"github.com/shopspring/decimal"
 )
 
 // SessionManager handles charging session management
 type SessionManager struct {
 	config         *Config
-	sessions       sync.Map // Active sessions
+	client         *dragonfly.Client
 	ratingEngine   *RatingEngine
 	balanceManager *BalanceManager
 	mu             sync.RWMutex
 }
 
-func NewSessionManager(config *Config) (*SessionManager, error) {
+func NewSessionManager(config *Config, client *dragonfly.Client) (*SessionManager, error) {
 	sm := &SessionManager{
 		config: config,
+		client: client,
 	}
 
 	log.Println("Session Manager initialized successfully")
@@ -51,7 +53,7 @@ func (sm *SessionManager) StartSession(ctx context.Context, req *SessionStartReq
 			SessionID:    sessionID,
 			Granted:      false,
 			QuotaGranted: decimal.Zero,
-			Message:      fmt.Sprintf("Insufficient balance. Available: %.2f, Requested: %.2f", balance, req.RequestedQuota),
+			Message:      fmt.Sprintf("Insufficient balance. Available: %s, Requested: %s", balance, req.RequestedQuota),
 		}, nil
 	}
 
@@ -79,9 +81,12 @@ func (sm *SessionManager) StartSession(ctx context.Context, req *SessionStartReq
 		UpdatedAt:     time.Now(),
 	}
 
-	sm.sessions.Store(sessionID, *session)
+	// Store session in Dragonfly
+	if err := sm.client.Set(ctx, req.SubscriberID, sessionID, session, 24*time.Hour); err != nil {
+		return nil, fmt.Errorf("failed to store session: %w", err)
+	}
 
-	log.Printf("Started session %s for subscriber %s, granted quota: %.2f",
+	log.Printf("Started session %s for subscriber %s, granted quota: %s",
 		sessionID, req.SubscriberID, req.RequestedQuota)
 
 	return &SessionStartResponse{
@@ -100,12 +105,38 @@ func (sm *SessionManager) UpdateSession(ctx context.Context, req *SessionUpdateR
 	defer sm.mu.Unlock()
 
 	// Get session
-	value, exists := sm.sessions.Load(req.SessionID)
-	if !exists {
-		return nil, fmt.Errorf("session %s not found", req.SessionID)
+	// Get session
+	var session ChargingSession
+	// Note: In a real multi-tenant system, we'd need tenantID. Assuming default or extracting from context/req if available.
+	// Here we might need to scan keys or use a secondary index if we don't have subscriberID.
+	// But wait, Dragonfly client Set uses tenantID as part of key.
+	// If we don't have subscriberID (which acts as tenantID here?), we can't easily get it.
+	// However, the previous code used sessionID as key in a global map.
+	// To support lookup by sessionID without subscriberID, we might need a mapping sessionID -> subscriberID.
+	// For now, let's assume we can pass "default" tenant or similar if we don't have it, but Set used req.SubscriberID.
+	// So we need subscriberID to get the session.
+	// But UpdateSession request only has SessionID?
+	// If so, we have a problem. We need to store sessionID -> subscriberID mapping or use sessionID as key directly (ignoring tenant isolation for now or using a global prefix).
+	// Let's modify Dragonfly client usage to use a global prefix for sessions if needed, or store a lookup.
+
+	// Better approach: Use sessionID as the key suffix, and maybe a fixed tenant "ocs" if we want to find it easily.
+	// But the prompt implies multi-tenancy.
+	// Let's try to fetch it. If we can't, we might need to redesign how we store it.
+	// For this refactor, let's assume we can use a "global" tenant for session lookups or we need to change how we store it.
+	// Actually, let's look at `StartSession`. It uses `req.SubscriberID` as tenantID for `Set`.
+	// `UpdateSession` request doesn't seem to have SubscriberID.
+	// This is a design gap in the original code vs new DB client.
+	// I will use a lookup: session:{sessionID} -> subscriberID.
+
+	// Fetch subscriberID for session
+	var subscriberID string
+	if err := sm.client.Get(ctx, "system", "lookup:session:"+req.SessionID, &subscriberID); err != nil {
+		return nil, fmt.Errorf("session lookup failed: %w", err)
 	}
 
-	session := value.(ChargingSession)
+	if err := sm.client.Get(ctx, subscriberID, req.SessionID, &session); err != nil {
+		return nil, fmt.Errorf("session %s not found: %w", req.SessionID, err)
+	}
 
 	// Calculate rate for used quota
 	rateReq := &RateCalculationRequest{
@@ -155,9 +186,12 @@ func (sm *SessionManager) UpdateSession(ctx context.Context, req *SessionUpdateR
 	}
 
 	session.UpdatedAt = time.Now()
-	sm.sessions.Store(req.SessionID, session)
+	session.UpdatedAt = time.Now()
+	if err := sm.client.Set(ctx, session.SubscriberID, req.SessionID, session, 24*time.Hour); err != nil {
+		return nil, fmt.Errorf("failed to update session: %w", err)
+	}
 
-	log.Printf("Updated session %s: used=%.2f, charged=%.2f, additional granted=%.2f",
+	log.Printf("Updated session %s: used=%s, charged=%s, additional granted=%s",
 		req.SessionID, req.UsedQuota, rateResp.TotalAmount, additionalGranted)
 
 	return &SessionUpdateResponse{
@@ -176,12 +210,16 @@ func (sm *SessionManager) TerminateSession(ctx context.Context, req *SessionTerm
 	defer sm.mu.Unlock()
 
 	// Get session
-	value, exists := sm.sessions.Load(req.SessionID)
-	if !exists {
-		return nil, fmt.Errorf("session %s not found", req.SessionID)
+	// Get session
+	var session ChargingSession
+	var subscriberID string
+	if err := sm.client.Get(ctx, "system", "lookup:session:"+req.SessionID, &subscriberID); err != nil {
+		return nil, fmt.Errorf("session lookup failed: %w", err)
 	}
 
-	session := value.(ChargingSession)
+	if err := sm.client.Get(ctx, subscriberID, req.SessionID, &session); err != nil {
+		return nil, fmt.Errorf("session %s not found: %w", req.SessionID, err)
+	}
 
 	// Calculate rate for final usage
 	finalUsed := req.FinalUsedQuota.Sub(session.QuotaUsed)
@@ -217,7 +255,7 @@ func (sm *SessionManager) TerminateSession(ctx context.Context, req *SessionTerm
 	session.Status = SessionStatusCompleted
 	session.UpdatedAt = time.Now()
 
-	sm.sessions.Store(req.SessionID, session)
+	sm.client.Set(ctx, session.SubscriberID, req.SessionID, session, 1*time.Hour) // Keep for a bit for history
 
 	// Generate CDR
 	cdr := sm.generateCDR(&session)
@@ -225,46 +263,54 @@ func (sm *SessionManager) TerminateSession(ctx context.Context, req *SessionTerm
 	// Remove from active sessions after a delay (for CDR processing)
 	go func() {
 		time.Sleep(5 * time.Minute)
-		sm.sessions.Delete(req.SessionID)
+		sm.client.Delete(context.Background(), session.SubscriberID, req.SessionID)
+		sm.client.Delete(context.Background(), "system", "lookup:session:"+req.SessionID)
 	}()
 
-	log.Printf("Terminated session %s: total used=%.2f, total charged=%.2f",
+	log.Printf("Terminated session %s: total used=%s, total charged=%s",
 		req.SessionID, req.FinalUsedQuota, session.AmountCharged)
 
 	return &SessionTerminateResponse{
-		SessionID:     req.SessionID,
-		Success:       true,
-		TotalCharged:  session.AmountCharged,
-		TotalUsed:     req.FinalUsedQuota,
-		Duration:      session.SessionEnd.Sub(session.SessionStart),
-		CDR:           cdr,
-		Message:       "Session terminated successfully",
+		SessionID:    req.SessionID,
+		Success:      true,
+		TotalCharged: session.AmountCharged,
+		TotalUsed:    req.FinalUsedQuota,
+		Duration:     session.SessionEnd.Sub(session.SessionStart),
+		CDR:          cdr,
+		Message:      "Session terminated successfully",
 	}, nil
 }
 
 // GetSession retrieves session details
 func (sm *SessionManager) GetSession(ctx context.Context, sessionID string) (*ChargingSession, error) {
-	value, exists := sm.sessions.Load(sessionID)
-	if !exists {
-		return nil, fmt.Errorf("session %s not found", sessionID)
+	var subscriberID string
+	if err := sm.client.Get(ctx, "system", "lookup:session:"+sessionID, &subscriberID); err != nil {
+		return nil, fmt.Errorf("session lookup failed: %w", err)
 	}
 
-	session := value.(ChargingSession)
+	var session ChargingSession
+	if err := sm.client.Get(ctx, subscriberID, sessionID, &session); err != nil {
+		return nil, fmt.Errorf("session %s not found: %w", sessionID, err)
+	}
 	return &session, nil
 }
 
 // ListActiveSessions lists all active sessions for a subscriber
 func (sm *SessionManager) ListActiveSessions(ctx context.Context, subscriberID string) ([]*ChargingSession, error) {
+	keys, err := sm.client.GetTenantKeys(ctx, subscriberID)
+	if err != nil {
+		return nil, err
+	}
+
 	sessions := []*ChargingSession{}
-
-	sm.sessions.Range(func(key, value interface{}) bool {
-		session := value.(ChargingSession)
-		if session.SubscriberID == subscriberID && session.Status == SessionStatusActive {
-			sessions = append(sessions, &session)
+	for _, key := range keys {
+		var session ChargingSession
+		if err := sm.client.Get(ctx, subscriberID, key, &session); err == nil {
+			if session.Status == SessionStatusActive {
+				sessions = append(sessions, &session)
+			}
 		}
-		return true
-	})
-
+	}
 	return sessions, nil
 }
 
@@ -297,9 +343,9 @@ func (sm *SessionManager) generateCDR(session *ChargingSession) *CDR {
 
 // SessionStartRequest represents a session start request
 type SessionStartRequest struct {
-	SubscriberID  string
-	AccountID     string
-	ServiceType   ServiceType
+	SubscriberID   string
+	AccountID      string
+	ServiceType    ServiceType
 	RequestedQuota decimal.Decimal
 }
 

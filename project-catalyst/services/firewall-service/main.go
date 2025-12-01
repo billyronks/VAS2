@@ -142,7 +142,7 @@ func main() {
 	})))
 
 	tlsConfig := loadTLSConfig(cfg)
-	httpServer := server.NewHTTPServer(mux, addrFromPort(cfg.HTTPPort), tlsConfig)
+	httpServer := server.NewHTTPServer(mux, addrFromPort(cfg.HTTPPort), &server.Config{TLSConfig: tlsConfig})
 	grpcServer, err := server.NewGRPCServer(addrFromPort(cfg.GRPCPort), tlsConfig)
 	if err != nil {
 		logger.Error("grpc", "error", err)

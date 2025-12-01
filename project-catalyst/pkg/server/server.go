@@ -18,16 +18,29 @@ type HTTPServer struct {
 	Server *http.Server
 }
 
-func NewHTTPServer(handler http.Handler, addr string, tlsConfig *tls.Config) *HTTPServer {
+// Config holds HTTP server configuration
+type Config struct {
+	ReadHeaderTimeout time.Duration
+	TLSConfig         *tls.Config
+}
+
+func NewHTTPServer(handler http.Handler, addr string, cfg *Config) *HTTPServer {
 	srv := &http.Server{
 		Addr:         addr,
 		Handler:      handler,
 		ReadTimeout:  30 * time.Second,
 		WriteTimeout: 30 * time.Second,
 	}
-	if tlsConfig != nil {
-		srv.TLSConfig = tlsConfig
+
+	if cfg != nil {
+		if cfg.ReadHeaderTimeout > 0 {
+			srv.ReadHeaderTimeout = cfg.ReadHeaderTimeout
+		}
+		if cfg.TLSConfig != nil {
+			srv.TLSConfig = cfg.TLSConfig
+		}
 	}
+
 	return &HTTPServer{Server: srv}
 }
 

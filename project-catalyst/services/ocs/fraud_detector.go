@@ -13,53 +13,53 @@ import (
 
 // FraudDetector handles fraud detection using ML algorithms
 type FraudDetector struct {
-	config        *Config
-	usageHistory  sync.Map // Historical usage patterns
-	alerts        sync.Map // Active fraud alerts
-	thresholds    *FraudThresholds
-	mu            sync.RWMutex
+	config       *Config
+	usageHistory sync.Map // Historical usage patterns
+	alerts       sync.Map // Active fraud alerts
+	thresholds   *FraudThresholds
+	mu           sync.RWMutex
 }
 
 // FraudThresholds defines fraud detection thresholds
 type FraudThresholds struct {
-	MaxDailySpend        decimal.Decimal // Maximum daily spending
+	MaxDailySpend         decimal.Decimal // Maximum daily spending
 	MaxHourlyTransactions int             // Maximum transactions per hour
-	VelocityThreshold    float64         // Spending velocity threshold
-	LocationRadius       float64         // Maximum distance for location anomaly (km)
-	AnomalyScore         float64         // ML anomaly detection threshold
+	VelocityThreshold     float64         // Spending velocity threshold
+	LocationRadius        float64         // Maximum distance for location anomaly (km)
+	AnomalyScore          float64         // ML anomaly detection threshold
 }
 
 // UsagePattern represents historical usage pattern
 type UsagePattern struct {
-	SubscriberID       string
-	DailyAverage       decimal.Decimal
-	HourlyAverage      decimal.Decimal
-	TypicalLocations   []GeoLocation
+	SubscriberID        string
+	DailyAverage        decimal.Decimal
+	HourlyAverage       decimal.Decimal
+	TypicalLocations    []GeoLocation
 	TypicalServiceTypes []ServiceType
-	LastUpdated        time.Time
+	LastUpdated         time.Time
 }
 
 // FraudAlert represents a fraud detection alert
 type FraudAlert struct {
-	AlertID       string
-	SubscriberID  string
-	AlertType     string
-	RiskScore     float64
-	Reasons       []string
-	DetectedAt    time.Time
-	Status        string
-	Action        string
+	AlertID      string
+	SubscriberID string
+	AlertType    string
+	RiskScore    float64
+	Reasons      []string
+	DetectedAt   time.Time
+	Status       string
+	Action       string
 }
 
 func NewFraudDetector(config *Config) (*FraudDetector, error) {
 	fd := &FraudDetector{
 		config: config,
 		thresholds: &FraudThresholds{
-			MaxDailySpend:        decimal.NewFromFloat(1000.00),
+			MaxDailySpend:         decimal.NewFromFloat(1000.00),
 			MaxHourlyTransactions: 100,
-			VelocityThreshold:    5.0, // 5x normal spending
-			LocationRadius:       500, // 500km
-			AnomalyScore:         0.8, // 80% confidence threshold
+			VelocityThreshold:     5.0, // 5x normal spending
+			LocationRadius:        500, // 500km
+			AnomalyScore:          0.8, // 80% confidence threshold
 		},
 	}
 
@@ -81,7 +81,7 @@ func (fd *FraudDetector) initializeBaselinePatterns() {
 				{Latitude: 37.7749, Longitude: -122.4194, City: "San Francisco"},
 			},
 			TypicalServiceTypes: []ServiceType{ServiceTypeData, ServiceTypeSMS},
-			LastUpdated:        time.Now(),
+			LastUpdated:         time.Now(),
 		},
 	}
 
@@ -193,7 +193,7 @@ func (fd *FraudDetector) checkDailyLimit(req *FraudCheckRequest) (float64, []str
 
 	if req.Amount.GreaterThan(fd.thresholds.MaxDailySpend) {
 		risk = 1.0
-		reasons = append(reasons, fmt.Sprintf("Daily spending %.2f exceeds limit %.2f",
+		reasons = append(reasons, fmt.Sprintf("Daily spending %s exceeds limit %s",
 			req.Amount, fd.thresholds.MaxDailySpend))
 	}
 

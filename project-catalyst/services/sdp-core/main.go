@@ -20,64 +20,88 @@ import (
 
 	"github.com/project-catalyst/pkg/auth"
 	"github.com/project-catalyst/pkg/config"
+	"github.com/project-catalyst/pkg/database/mongodb"
 	"github.com/project-catalyst/pkg/logging"
 	"github.com/project-catalyst/pkg/messaging"
 	"github.com/project-catalyst/pkg/observability"
 	"github.com/project-catalyst/pkg/server"
+	"go.mongodb.org/mongo-driver/bson"
 )
 
 type tenant struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	Region    string    `json:"region"`
-	Status    string    `json:"status"`
-	CreatedAt time.Time `json:"createdAt"`
-	Sandbox   bool      `json:"sandboxEnabled"`
+	ID        string    `json:"id" bson:"_id"`
+	Name      string    `json:"name" bson:"name"`
+	Region    string    `json:"region" bson:"region"`
+	Status    string    `json:"status" bson:"status"`
+	CreatedAt time.Time `json:"createdAt" bson:"created_at"`
+	Sandbox   bool      `json:"sandboxEnabled" bson:"sandbox_enabled"`
 }
 
 type workflow struct {
-	Name    string                 `json:"name"`
-	Version string                 `json:"version"`
-	Graph   map[string]interface{} `json:"graph"`
+	Name    string                 `json:"name" bson:"name"`
+	Version string                 `json:"version" bson:"version"`
+	Graph   map[string]interface{} `json:"graph" bson:"graph"`
 }
 
 type state struct {
-	sync.RWMutex
-	tenants   map[string]tenant
-	workflows map[string][]workflow
+	client *mongodb.Client
 }
 
-func newState() *state {
-	return &state{
-		tenants:   make(map[string]tenant),
-		workflows: make(map[string][]workflow),
-	}
+func newState(client *mongodb.Client) *state {
+	return &state{client: client}
 }
 
 func (s *state) listTenants() []tenant {
-	s.RLock()
-	defer s.RUnlock()
-	result := make([]tenant, 0, len(s.tenants))
-	for _, t := range s.tenants {
-		result = append(result, t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	coll := s.client.Collection("tenants")
+	cursor, err := coll.Find(ctx, bson.M{})
+	if err != nil {
+		logging.NewLogger("sdp-core").Error("failed to list tenants", "error", err)
+		return []tenant{}
 	}
-	return result
+	defer cursor.Close(ctx)
+
+	var tenants []tenant
+	if err := cursor.All(ctx, &tenants); err != nil {
+		logging.NewLogger("sdp-core").Error("failed to decode tenants", "error", err)
+		return []tenant{}
+	}
+	return tenants
 }
 
 func (s *state) addTenant(t tenant) {
-	s.Lock()
-	defer s.Unlock()
-	s.tenants[t.ID] = t
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	coll := s.client.Collection("tenants")
+	_, err := coll.InsertOne(ctx, t)
+	if err != nil {
+		logging.NewLogger("sdp-core").Error("failed to add tenant", "error", err)
+	}
 }
 
 func (s *state) addWorkflow(id string, wf workflow) error {
-	s.Lock()
-	defer s.Unlock()
-	if _, ok := s.tenants[id]; !ok {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	// Verify tenant exists
+	collTenants := s.client.Collection("tenants")
+	if err := collTenants.FindOne(ctx, bson.M{"_id": id}).Err(); err != nil {
 		return errors.New("tenant not found")
 	}
-	s.workflows[id] = append(s.workflows[id], wf)
-	return nil
+
+	collWorkflows := s.client.Collection("workflows")
+	// Store workflow with tenant ID
+	wfDoc := bson.M{
+		"tenant_id": id,
+		"name":      wf.Name,
+		"version":   wf.Version,
+		"graph":     wf.Graph,
+	}
+	_, err := collWorkflows.InsertOne(ctx, wfDoc)
+	return err
 }
 
 func main() {
@@ -98,7 +122,18 @@ func main() {
 		Secret:    []byte(secret),
 	}
 
-	state := newState()
+	mongoClient, err := mongodb.NewClient(context.Background(), mongodb.Config{
+		URI:      cfg.DBaaSMongoDBURI,
+		Database: "sdp_core",
+	})
+	if err != nil {
+		logger.Error("failed to connect to mongodb", "error", err)
+		// Continue for now, or panic? Panic is probably safer for DB dependency
+		panic(err)
+	}
+	defer mongoClient.Close(context.Background())
+
+	state := newState(mongoClient)
 	producer := messaging.NewProducer(cfg.KafkaBrokers, "vas.orchestration", cfg.ServiceName)
 	defer producer.Close()
 
@@ -166,7 +201,7 @@ func main() {
 	})))
 
 	tlsConfig := loadTLSConfig(cfg)
-	httpServer := server.NewHTTPServer(mux, addrFromPort(cfg.HTTPPort), tlsConfig)
+	httpServer := server.NewHTTPServer(mux, addrFromPort(cfg.HTTPPort), &server.Config{TLSConfig: tlsConfig})
 
 	grpcServer, err := server.NewGRPCServer(addrFromPort(cfg.GRPCPort), tlsConfig)
 	if err != nil {

@@ -17,29 +17,29 @@ type Client struct {
 // Config holds ScyllaDB configuration
 type Config struct {
 	// Cluster
-	Hosts              []string
-	Port               int
-	Keyspace           string
-	Consistency        gocql.Consistency
-	LocalDC            string
+	Hosts       []string
+	Port        int
+	Keyspace    string
+	Consistency gocql.Consistency
+	LocalDC     string
 
 	// Connection Pool
-	NumConns           int
-	SocketKeepalive    time.Duration
-	ConnectTimeout     time.Duration
-	Timeout            time.Duration
+	NumConns        int
+	SocketKeepalive time.Duration
+	ConnectTimeout  time.Duration
+	Timeout         time.Duration
 
 	// Authentication
-	Username           string
-	Password           string
+	Username string
+	Password string
 
 	// Performance
-	PageSize           int
+	PageSize               int
 	MaxWaitSchemaAgreement time.Duration
 
 	// Multi-DC
-	DataCenters        []string
-	ReplicationFactor  int
+	DataCenters       []string
+	ReplicationFactor int
 }
 
 // NewClient creates a new ScyllaDB client
@@ -89,15 +89,15 @@ func NewClient(cfg Config) (*Client, error) {
 
 // Message represents a message in ScyllaDB
 type Message struct {
-	TenantID   gocql.UUID
-	MessageID  gocql.UUID
-	Channel    string
-	Sender     string
-	Recipient  string
-	Content    string
-	Metadata   map[string]string
-	CreatedAt  time.Time
-	Status     string
+	TenantID    gocql.UUID
+	MessageID   gocql.UUID
+	Channel     string
+	Sender      string
+	Recipient   string
+	Content     string
+	Metadata    map[string]string
+	CreatedAt   time.Time
+	Status      string
 	DeliveredAt *time.Time
 }
 
@@ -373,14 +373,9 @@ func (c *Client) HealthCheck(ctx context.Context) error {
 
 // Stats returns session statistics
 func (c *Client) Stats() map[string]interface{} {
-	metrics := c.session.Metrics()
-
+	// Metrics not available in this gocql version or need configuration
 	return map[string]interface{}{
-		"queries_total":     metrics.Queries.Total(),
-		"queries_failed":    metrics.Queries.Failed(),
-		"queries_latency":   metrics.Queries.Latency().String(),
-		"connections_open":  metrics.Connections.Open(),
-		"connections_closed": metrics.Connections.Closed(),
+		"status": "connected",
 	}
 }
 

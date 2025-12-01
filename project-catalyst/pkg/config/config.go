@@ -20,6 +20,8 @@ type ServiceConfig struct {
 	TLSKeyPath       string
 	JWTIssuer        string
 	AllowedAudiences []string
+	DBaaSMongoDBURI  string
+	DBaaSRedisAddrs  []string
 }
 
 // FromEnv loads configuration values using the provided prefix (e.g., SDP_, UMH_).
@@ -71,6 +73,7 @@ func FromEnv(prefix string) (ServiceConfig, error) {
 	}
 
 	audiences := splitAndTrim(get("ALLOWED_AUDIENCES"))
+	redisAddrs := splitAndTrim(get("DBAAS_REDIS_ADDRS"))
 
 	cfg := ServiceConfig{
 		ServiceName:      firstNonEmpty(get("SERVICE_NAME"), prefix+"SERVICE"),
@@ -84,6 +87,8 @@ func FromEnv(prefix string) (ServiceConfig, error) {
 		TLSKeyPath:       get("TLS_KEY"),
 		JWTIssuer:        get("JWT_ISSUER"),
 		AllowedAudiences: audiences,
+		DBaaSMongoDBURI:  get("DBAAS_MONGODB_URI"),
+		DBaaSRedisAddrs:  redisAddrs,
 	}
 
 	if cfg.ServiceName == "" {

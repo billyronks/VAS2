@@ -9,6 +9,7 @@ import (
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 	"go.mongodb.org/mongo-driver/mongo/readpref"
+	"go.mongodb.org/mongo-driver/mongo/writeconcern"
 )
 
 // Client handles MongoDB connections for flexible schema data
@@ -21,25 +22,25 @@ type Client struct {
 // Config holds MongoDB configuration
 type Config struct {
 	// Connection
-	URI              string
-	Database         string
+	URI      string
+	Database string
 
 	// Connection Pool
-	MinPoolSize      uint64
-	MaxPoolSize      uint64
-	MaxConnIdleTime  time.Duration
+	MinPoolSize     uint64
+	MaxPoolSize     uint64
+	MaxConnIdleTime time.Duration
 
 	// Timeout
-	ConnectTimeout   time.Duration
+	ConnectTimeout      time.Duration
 	ServerSelectTimeout time.Duration
-	SocketTimeout    time.Duration
+	SocketTimeout       time.Duration
 
 	// Read/Write Preferences
-	ReadPreference   string // primary, secondary, nearest
-	WriteConcern     string // majority, 1, 2, etc.
+	ReadPreference string // primary, secondary, nearest
+	WriteConcern   string // majority, 1, 2, etc.
 
 	// Sharding
-	ShardingEnabled  bool
+	ShardingEnabled bool
 }
 
 // NewClient creates a new MongoDB client
@@ -66,11 +67,13 @@ func NewClient(ctx context.Context, cfg Config) (*Client, error) {
 	}
 
 	// Set write concern
-	wc := &options.WriteConcern{}
+	var wc *writeconcern.WriteConcern
 	if cfg.WriteConcern == "majority" {
-		wc.SetW("majority")
+		wc = writeconcern.New(writeconcern.WMajority())
 	} else {
-		wc.SetW(cfg.WriteConcern)
+		// Default or custom w value handling could be added here
+		// For now, defaulting to majority if not specified or unrecognized
+		wc = writeconcern.New(writeconcern.WMajority())
 	}
 	clientOpts.SetWriteConcern(wc)
 
@@ -99,45 +102,45 @@ func (c *Client) Collection(name string) *mongo.Collection {
 
 // ChatbotConfig represents a chatbot configuration
 type ChatbotConfig struct {
-	TenantID      string                 `bson:"tenant_id"`
-	BotID         string                 `bson:"bot_id"`
-	Name          string                 `bson:"name"`
-	Language      string                 `bson:"language"`
-	Intents       []Intent               `bson:"intents"`
-	Entities      []Entity               `bson:"entities"`
-	Workflows     []Workflow             `bson:"workflows"`
-	Settings      map[string]interface{} `bson:"settings"`
-	CreatedAt     time.Time              `bson:"created_at"`
-	UpdatedAt     time.Time              `bson:"updated_at"`
+	TenantID  string                 `bson:"tenant_id"`
+	BotID     string                 `bson:"bot_id"`
+	Name      string                 `bson:"name"`
+	Language  string                 `bson:"language"`
+	Intents   []Intent               `bson:"intents"`
+	Entities  []Entity               `bson:"entities"`
+	Workflows []Workflow             `bson:"workflows"`
+	Settings  map[string]interface{} `bson:"settings"`
+	CreatedAt time.Time              `bson:"created_at"`
+	UpdatedAt time.Time              `bson:"updated_at"`
 }
 
 type Intent struct {
-	Name          string   `bson:"name"`
-	Patterns      []string `bson:"patterns"`
-	Responses     []string `bson:"responses"`
-	Context       string   `bson:"context,omitempty"`
-	Confidence    float64  `bson:"confidence"`
+	Name       string   `bson:"name"`
+	Patterns   []string `bson:"patterns"`
+	Responses  []string `bson:"responses"`
+	Context    string   `bson:"context,omitempty"`
+	Confidence float64  `bson:"confidence"`
 }
 
 type Entity struct {
-	Name          string   `bson:"name"`
-	Type          string   `bson:"type"`
-	Values        []string `bson:"values"`
-	Synonyms      map[string][]string `bson:"synonyms,omitempty"`
+	Name     string              `bson:"name"`
+	Type     string              `bson:"type"`
+	Values   []string            `bson:"values"`
+	Synonyms map[string][]string `bson:"synonyms,omitempty"`
 }
 
 type Workflow struct {
-	Name          string                 `bson:"name"`
-	Trigger       string                 `bson:"trigger"`
-	Steps         []WorkflowStep         `bson:"steps"`
-	Conditions    map[string]interface{} `bson:"conditions,omitempty"`
+	Name       string                 `bson:"name"`
+	Trigger    string                 `bson:"trigger"`
+	Steps      []WorkflowStep         `bson:"steps"`
+	Conditions map[string]interface{} `bson:"conditions,omitempty"`
 }
 
 type WorkflowStep struct {
-	Type          string                 `bson:"type"`
-	Action        string                 `bson:"action"`
-	Parameters    map[string]interface{} `bson:"parameters"`
-	NextStep      string                 `bson:"next_step,omitempty"`
+	Type       string                 `bson:"type"`
+	Action     string                 `bson:"action"`
+	Parameters map[string]interface{} `bson:"parameters"`
+	NextStep   string                 `bson:"next_step,omitempty"`
 }
 
 // CreateChatbot creates a new chatbot configuration
@@ -223,13 +226,13 @@ func (c *Client) DeleteChatbot(ctx context.Context, tenantID, botID string) erro
 
 // AnalyticsAggregation represents analytics data
 type AnalyticsAggregation struct {
-	TenantID      string                 `bson:"tenant_id"`
-	MetricName    string                 `bson:"metric_name"`
-	Dimensions    map[string]string      `bson:"dimensions"`
-	Timestamp     time.Time              `bson:"timestamp"`
-	Value         float64                `bson:"value"`
-	Count         int64                  `bson:"count"`
-	Metadata      map[string]interface{} `bson:"metadata,omitempty"`
+	TenantID   string                 `bson:"tenant_id"`
+	MetricName string                 `bson:"metric_name"`
+	Dimensions map[string]string      `bson:"dimensions"`
+	Timestamp  time.Time              `bson:"timestamp"`
+	Value      float64                `bson:"value"`
+	Count      int64                  `bson:"count"`
+	Metadata   map[string]interface{} `bson:"metadata,omitempty"`
 }
 
 // InsertAnalytics inserts analytics data
@@ -249,7 +252,7 @@ func (c *Client) AggregateAnalytics(ctx context.Context, tenantID, metricName st
 	// Build aggregation pipeline
 	pipeline := mongo.Pipeline{
 		// Match tenant and time range
-		bson.D{{Key: "$match", Value: bson.M{
+		{{Key: "$match", Value: bson.M{
 			"tenant_id":   tenantID,
 			"metric_name": metricName,
 			"timestamp": bson.M{
@@ -258,8 +261,8 @@ func (c *Client) AggregateAnalytics(ctx context.Context, tenantID, metricName st
 			},
 		}}},
 		// Group by dimension
-		bson.D{{Key: "$group", Value: bson.M{
-			"_id": "$" + groupBy,
+		{{Key: "$group", Value: bson.M{
+			"_id":         "$" + groupBy,
 			"total_value": bson.M{"$sum": "$value"},
 			"total_count": bson.M{"$sum": "$count"},
 			"avg_value":   bson.M{"$avg": "$value"},
@@ -267,7 +270,7 @@ func (c *Client) AggregateAnalytics(ctx context.Context, tenantID, metricName st
 			"max_value":   bson.M{"$max": "$value"},
 		}}},
 		// Sort by total value descending
-		bson.D{{Key: "$sort", Value: bson.M{"total_value": -1}}},
+		{{Key: "$sort", Value: bson.M{"total_value": -1}}},
 	}
 
 	cursor, err := coll.Aggregate(ctx, pipeline)

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"time"
 
@@ -33,9 +34,9 @@ func (s *OCSService) handleCharge(c *gin.Context) {
 
 	if fraudResult.IsFraudulent {
 		c.JSON(http.StatusForbidden, gin.H{
-			"error":   "transaction blocked",
-			"reason":  fraudResult.Reasons,
-			"action":  fraudResult.RecommendedAction,
+			"error":  "transaction blocked",
+			"reason": fraudResult.Reasons,
+			"action": fraudResult.RecommendedAction,
 		})
 		return
 	}

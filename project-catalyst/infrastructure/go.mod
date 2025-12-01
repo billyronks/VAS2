@@ -1,6 +1,6 @@
 module github.com/abiolaogu/VAS/project-catalyst/infrastructure
 
-go 1.22
+go 1.24
 
 require (
 	github.com/allegro/bigcache/v3 v3.1.0

@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/catalyst/vas/services/messaging-hub/internal/channels/whatsapp"
+	"github.com/project-catalyst/pkg/config"
+	"github.com/project-catalyst/pkg/database/dragonfly"
 	"github.com/project-catalyst/pkg/server"
 )
 
@@ -36,6 +38,31 @@ func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	logger.Info("starting messaging-hub", "version", version, "commit", commit, "build_time", buildTime)
 
+	// Load configuration
+	cfgService, err := config.FromEnv("MESSAGING_HUB_")
+	if err != nil {
+		logger.Error("failed to load config", "error", err)
+		os.Exit(1)
+	}
+
+	// Redis Configuration
+	redisAddrs := cfgService.DBaaSRedisAddrs
+	if len(redisAddrs) == 0 {
+		redisAddrs = []string{"localhost:6379"}
+	}
+
+	redisClient, err := dragonfly.NewClient(dragonfly.Config{
+		Addrs:    redisAddrs,
+		Password: os.Getenv("MESSAGING_HUB_REDIS_PASSWORD"), // Or from DBaaS secret
+		DB:       0,
+		PoolSize: 10,
+	})
+	if err != nil {
+		logger.Error("failed to connect to redis", "error", err)
+		os.Exit(1)
+	}
+	defer redisClient.Close()
+
 	// Configuration (should be loaded from env/config file)
 	cfg := whatsapp.Config{
 		APIURL:        os.Getenv("WHATSAPP_API_URL"),
@@ -43,6 +70,7 @@ func main() {
 		PhoneNumberID: os.Getenv("WHATSAPP_PHONE_NUMBER_ID"),
 		VerifyToken:   os.Getenv("WHATSAPP_VERIFY_TOKEN"),
 		Timeout:       10 * time.Second,
+		RedisClient:   redisClient,
 	}
 
 	waClient := whatsapp.New(cfg)
@@ -83,7 +111,9 @@ func main() {
 		}
 	})
 
-	srv := server.NewHTTPServer(mux, ":8085", nil)
+	srv := server.NewHTTPServer(mux, ":8085", &server.Config{
+		ReadHeaderTimeout: 5 * time.Second,
+	})
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

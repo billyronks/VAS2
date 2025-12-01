@@ -17,6 +17,7 @@ type Client struct {
 	phoneNumberID string
 	verifyToken   string
 	httpClient    *http.Client
+	redisClient   RedisClient
 }
 
 // Config holds WhatsApp configuration
@@ -26,6 +27,7 @@ type Config struct {
 	PhoneNumberID string
 	VerifyToken   string
 	Timeout       time.Duration
+	RedisClient   RedisClient
 }
 
 // Message represents a WhatsApp message
@@ -179,6 +181,7 @@ func New(cfg Config) *Client {
 			Timeout:   cfg.Timeout,
 			Transport: transport,
 		},
+		redisClient: cfg.RedisClient,
 	}
 }
 

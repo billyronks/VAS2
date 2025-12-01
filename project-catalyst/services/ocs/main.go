@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -11,6 +12,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/project-catalyst/pkg/database/dragonfly"
+	"github.com/project-catalyst/pkg/database/yugabyte"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/health"
@@ -25,13 +28,13 @@ var (
 )
 
 type OCSService struct {
-	httpServer   *http.Server
-	grpcServer   *grpc.Server
-	ratingEngine *RatingEngine
+	httpServer     *http.Server
+	grpcServer     *grpc.Server
+	ratingEngine   *RatingEngine
 	balanceManager *BalanceManager
 	sessionManager *SessionManager
-	fraudDetector *FraudDetector
-	config       *Config
+	fraudDetector  *FraudDetector
+	config         *Config
 }
 
 type Config struct {
@@ -44,6 +47,8 @@ type Config struct {
 	KafkaBrokers string
 	LogLevel     string
 	Region       string
+	Yugabyte     yugabyte.Config
+	Dragonfly    dragonfly.Config
 }
 
 func main() {
@@ -52,8 +57,22 @@ func main() {
 	// Load configuration
 	config := loadConfig()
 
+	// Initialize Yugabyte client
+	ybClient, err := yugabyte.NewClient(context.Background(), config.Yugabyte)
+	if err != nil {
+		log.Fatalf("Failed to initialize Yugabyte client: %v", err)
+	}
+	defer ybClient.Close()
+
+	// Initialize Dragonfly client
+	dfClient, err := dragonfly.NewClient(config.Dragonfly)
+	if err != nil {
+		log.Fatalf("Failed to initialize Dragonfly client: %v", err)
+	}
+	defer dfClient.Close()
+
 	// Initialize OCS service
-	ocs, err := NewOCSService(config)
+	ocs, err := NewOCSService(config, ybClient, dfClient)
 	if err != nil {
 		log.Fatalf("Failed to initialize OCS service: %v", err)
 	}
@@ -78,6 +97,16 @@ func loadConfig() *Config {
 		KafkaBrokers: getEnv("OCS_KAFKA_BROKERS", "kafka:9092"),
 		LogLevel:     getEnv("OCS_LOG_LEVEL", "info"),
 		Region:       getEnv("REGION", "us-east-1"),
+		Yugabyte: yugabyte.Config{
+			Hosts:    []string{getEnv("DBAAS_YUGABYTE_HOST", "yugabyte")},
+			Port:     5433,
+			Username: getEnv("DBAAS_YUGABYTE_USER", "yugabyte"),
+			Password: getEnv("DBAAS_YUGABYTE_PASSWORD", "yugabyte"),
+			Database: getEnv("DBAAS_YUGABYTE_DB", "ocs"),
+		},
+		Dragonfly: dragonfly.Config{
+			Addrs: []string{getEnv("DBAAS_DRAGONFLY_ADDR", "dragonfly:6379")},
+		},
 	}
 }
 
@@ -88,7 +117,7 @@ func getEnv(key, defaultValue string) string {
 	return defaultValue
 }
 
-func NewOCSService(config *Config) (*OCSService, error) {
+func NewOCSService(config *Config, ybClient *yugabyte.Client, dfClient *dragonfly.Client) (*OCSService, error) {
 	// Initialize rating engine
 	ratingEngine, err := NewRatingEngine(config)
 	if err != nil {
@@ -96,13 +125,13 @@ func NewOCSService(config *Config) (*OCSService, error) {
 	}
 
 	// Initialize balance manager
-	balanceManager, err := NewBalanceManager(config)
+	balanceManager, err := NewBalanceManager(config, ybClient)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create balance manager: %w", err)
 	}
 
 	// Initialize session manager
-	sessionManager, err := NewSessionManager(config)
+	sessionManager, err := NewSessionManager(config, dfClient)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create session manager: %w", err)
 	}
@@ -256,8 +285,7 @@ func (s *OCSService) WaitForShutdown() {
 	log.Println("OCS service stopped")
 }
 
-// Placeholder for network listener
-func getListener(addr string) (interface{}, error) {
-	// Implementation would create actual network listener
-	return nil, fmt.Errorf("not implemented")
+// Helper to create network listener
+func getListener(addr string) (net.Listener, error) {
+	return net.Listen("tcp", addr)
 }

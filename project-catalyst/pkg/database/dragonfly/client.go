@@ -11,38 +11,38 @@ import (
 
 // Client handles Dragonflydb connections (25x faster than Redis)
 type Client struct {
-	client  redis.UniversalClient
-	config  Config
+	client redis.UniversalClient
+	config Config
 }
 
 // Config holds Dragonflydb configuration
 type Config struct {
 	// Connection
-	Addrs              []string
-	Password           string
-	DB                 int
+	Addrs    []string
+	Password string
+	DB       int
 
 	// Cluster mode
-	ClusterMode        bool
+	ClusterMode bool
 
 	// Connection Pool
-	PoolSize           int
-	MinIdleConns       int
-	MaxRetries         int
-	DialTimeout        time.Duration
-	ReadTimeout        time.Duration
-	WriteTimeout       time.Duration
-	PoolTimeout        time.Duration
-	ConnMaxIdleTime    time.Duration
-	ConnMaxLifetime    time.Duration
+	PoolSize        int
+	MinIdleConns    int
+	MaxRetries      int
+	DialTimeout     time.Duration
+	ReadTimeout     time.Duration
+	WriteTimeout    time.Duration
+	PoolTimeout     time.Duration
+	ConnMaxIdleTime time.Duration
+	ConnMaxLifetime time.Duration
 
 	// Multi-tenant
-	KeyPrefix          string
-	DefaultTTL         time.Duration
+	KeyPrefix  string
+	DefaultTTL time.Duration
 
 	// Performance
-	MaxPipeline        int
-	PipelineWindow     time.Duration
+	MaxPipeline    int
+	PipelineWindow time.Duration
 }
 
 // NewClient creates a new Dragonflydb client
@@ -52,33 +52,33 @@ func NewClient(cfg Config) (*Client, error) {
 	if cfg.ClusterMode && len(cfg.Addrs) > 1 {
 		// Cluster mode for multi-node setup
 		client = redis.NewClusterClient(&redis.ClusterOptions{
-			Addrs:            cfg.Addrs,
-			Password:         cfg.Password,
-			PoolSize:         cfg.PoolSize,
-			MinIdleConns:     cfg.MinIdleConns,
-			MaxRetries:       cfg.MaxRetries,
-			DialTimeout:      cfg.DialTimeout,
-			ReadTimeout:      cfg.ReadTimeout,
-			WriteTimeout:     cfg.WriteTimeout,
-			PoolTimeout:      cfg.PoolTimeout,
-			ConnMaxIdleTime:  cfg.ConnMaxIdleTime,
-			ConnMaxLifetime:  cfg.ConnMaxLifetime,
+			Addrs:           cfg.Addrs,
+			Password:        cfg.Password,
+			PoolSize:        cfg.PoolSize,
+			MinIdleConns:    cfg.MinIdleConns,
+			MaxRetries:      cfg.MaxRetries,
+			DialTimeout:     cfg.DialTimeout,
+			ReadTimeout:     cfg.ReadTimeout,
+			WriteTimeout:    cfg.WriteTimeout,
+			PoolTimeout:     cfg.PoolTimeout,
+			ConnMaxIdleTime: cfg.ConnMaxIdleTime,
+			ConnMaxLifetime: cfg.ConnMaxLifetime,
 		})
 	} else {
 		// Single node or failover mode
 		client = redis.NewClient(&redis.Options{
-			Addr:             cfg.Addrs[0],
-			Password:         cfg.Password,
-			DB:               cfg.DB,
-			PoolSize:         cfg.PoolSize,
-			MinIdleConns:     cfg.MinIdleConns,
-			MaxRetries:       cfg.MaxRetries,
-			DialTimeout:      cfg.DialTimeout,
-			ReadTimeout:      cfg.ReadTimeout,
-			WriteTimeout:     cfg.WriteTimeout,
-			PoolTimeout:      cfg.PoolTimeout,
-			ConnMaxIdleTime:  cfg.ConnMaxIdleTime,
-			ConnMaxLifetime:  cfg.ConnMaxLifetime,
+			Addr:            cfg.Addrs[0],
+			Password:        cfg.Password,
+			DB:              cfg.DB,
+			PoolSize:        cfg.PoolSize,
+			MinIdleConns:    cfg.MinIdleConns,
+			MaxRetries:      cfg.MaxRetries,
+			DialTimeout:     cfg.DialTimeout,
+			ReadTimeout:     cfg.ReadTimeout,
+			WriteTimeout:    cfg.WriteTimeout,
+			PoolTimeout:     cfg.PoolTimeout,
+			ConnMaxIdleTime: cfg.ConnMaxIdleTime,
+			ConnMaxLifetime: cfg.ConnMaxLifetime,
 		})
 	}
 
@@ -371,12 +371,12 @@ func (c *Client) Stats() map[string]interface{} {
 	stats := c.client.PoolStats()
 
 	return map[string]interface{}{
-		"hits":         stats.Hits,
-		"misses":       stats.Misses,
-		"timeouts":     stats.Timeouts,
-		"total_conns":  stats.TotalConns,
-		"idle_conns":   stats.IdleConns,
-		"stale_conns":  stats.StaleConns,
+		"hits":        stats.Hits,
+		"misses":      stats.Misses,
+		"timeouts":    stats.Timeouts,
+		"total_conns": stats.TotalConns,
+		"idle_conns":  stats.IdleConns,
+		"stale_conns": stats.StaleConns,
 	}
 }
 
@@ -387,7 +387,6 @@ func (c *Client) HealthCheck(ctx context.Context) error {
 
 // FlushTenant removes all data for a tenant
 func (c *Client) FlushTenant(ctx context.Context, tenantID string) error {
-	pattern := c.tenantKey(tenantID, "*")
 	return c.DeletePattern(ctx, tenantID, "*")
 }
 
@@ -430,9 +429,9 @@ func (c *Client) Close() error {
 
 // Errors
 var (
-	ErrCacheMiss        = fmt.Errorf("cache miss")
-	ErrLockNotAcquired  = fmt.Errorf("lock not acquired")
-	ErrLockNotHeld      = fmt.Errorf("lock not held")
+	ErrCacheMiss       = fmt.Errorf("cache miss")
+	ErrLockNotAcquired = fmt.Errorf("lock not acquired")
+	ErrLockNotHeld     = fmt.Errorf("lock not held")
 )
 
 // SessionStore for user sessions
