@@ -30,16 +30,11 @@ func (f *FraudFilter) Name() string {
 func (f *FraudFilter) Inspect(ctx context.Context, msg Message) (InspectionResult, error) {
 	key := fmt.Sprintf("fraud:velocity:%s", msg.Sender)
 
-	// Increment counter
+	// Increment counter and set expiry atomically
 	// Using "default" tenant for now as fraud detection is global or tenant context is not yet strictly defined in Message
-	count, err := f.client.Increment(ctx, "default", key)
+	count, err := f.client.IncrementWithExpire(ctx, "default", key, f.window)
 	if err != nil {
 		return InspectionResult{Verdict: VerdictAllow}, fmt.Errorf("failed to increment counter: %w", err)
-	}
-
-	// Set expiry on first increment
-	if count == 1 {
-		_, _ = f.client.Expire(ctx, "default", key, f.window)
 	}
 
 	if int(count) > f.limit {

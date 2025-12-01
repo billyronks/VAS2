@@ -21,7 +21,12 @@ func (e *FirewallEngine) Inspect(ctx context.Context, msg filters.Message) filte
 		res, err := f.Inspect(ctx, msg)
 		if err != nil {
 			log.Printf("Error in filter %s: %v", f.Name(), err)
-			continue // Fail open or closed? Defaulting to open for now, but logging error
+			// Fail-Closed: Block traffic if a security control fails
+			return filters.InspectionResult{
+				Verdict: filters.VerdictBlock,
+				Reason:  "Internal Error: Filter failed",
+				RuleID:  "FAIL-CLOSED",
+			}
 		}
 
 		if res.Verdict == filters.VerdictBlock {

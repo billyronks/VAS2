@@ -217,6 +217,28 @@ func (c *Client) Expire(ctx context.Context, tenantID, key string, ttl time.Dura
 	return val, nil
 }
 
+// IncrementWithExpire atomically increments a counter and sets expiry if it's new
+func (c *Client) IncrementWithExpire(ctx context.Context, tenantID, key string, ttl time.Duration) (int64, error) {
+	fullKey := c.tenantKey(tenantID, key)
+	script := `
+		local current = redis.call("incr", KEYS[1])
+		if current == 1 then
+			redis.call("expire", KEYS[1], ARGV[1])
+		end
+		return current
+	`
+	val, err := c.client.Eval(ctx, script, []string{fullKey}, int64(ttl.Seconds())).Result()
+	if err != nil {
+		return 0, fmt.Errorf("failed to increment with expire: %w", err)
+	}
+
+	// Redis Eval returns interface{}, need to cast
+	if v, ok := val.(int64); ok {
+		return v, nil
+	}
+	return 0, fmt.Errorf("unexpected return type from eval")
+}
+
 // SetNX sets a value only if it doesn't exist (distributed lock)
 func (c *Client) SetNX(ctx context.Context, tenantID, key string, value interface{}, ttl time.Duration) (bool, error) {
 	data, err := json.Marshal(value)
