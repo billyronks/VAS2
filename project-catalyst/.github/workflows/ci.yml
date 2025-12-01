@@ -88,4 +88,12 @@ jobs:
           push: false
           tags: project-catalyst/umh-core:latest
 
+      - name: Build Firewall Service
+        uses: docker/build-push-action@v4
+        with:
+          context: .
+          file: services/firewall-service/Dockerfile
+          push: false
+          tags: project-catalyst/firewall-service:latest
+
       # Add other services as needed

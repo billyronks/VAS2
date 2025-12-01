@@ -207,6 +207,16 @@ func (c *Client) IncrementBy(ctx context.Context, tenantID, key string, amount i
 	return val, nil
 }
 
+// Expire sets a timeout on key
+func (c *Client) Expire(ctx context.Context, tenantID, key string, ttl time.Duration) (bool, error) {
+	fullKey := c.tenantKey(tenantID, key)
+	val, err := c.client.Expire(ctx, fullKey, ttl).Result()
+	if err != nil {
+		return false, fmt.Errorf("failed to expire: %w", err)
+	}
+	return val, nil
+}
+
 // SetNX sets a value only if it doesn't exist (distributed lock)
 func (c *Client) SetNX(ctx context.Context, tenantID, key string, value interface{}, ttl time.Duration) (bool, error) {
 	data, err := json.Marshal(value)
