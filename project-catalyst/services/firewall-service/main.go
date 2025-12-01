@@ -214,7 +214,11 @@ func main() {
 
 	geoFilter := filters.NewGeoFilter(blockedCountries)
 	contentFilter := filters.NewContentFilter(blockedPatterns)
-	fraudFilter := filters.NewFraudFilter(redisClient, 10, 1*time.Minute) // 10 msgs/min
+
+	// Initialize Rate Limit Fetcher
+	// Default: 10 msgs per 1 minute
+	limitFetcher := filters.NewMongoLimitFetcher(mongoClient, 10, 1*time.Minute)
+	fraudFilter := filters.NewFraudFilter(redisClient, limitFetcher)
 
 	fwEngine := engine.NewFirewallEngine(geoFilter, contentFilter, fraudFilter)
 
