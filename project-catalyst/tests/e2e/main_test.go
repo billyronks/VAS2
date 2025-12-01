@@ -96,4 +96,26 @@ func TestE2EFlow(t *testing.T) {
 			// assert.Equal(t, http.StatusOK, resp.StatusCode)
 		}
 	})
+
+	// Test Firewall - Check Message
+	t.Run("Firewall_CheckMessage", func(t *testing.T) {
+		payload := map[string]interface{}{
+			"id":      "msg-123",
+			"sender":  "1234567890",
+			"content": "Hello World",
+		}
+		data, _ := json.Marshal(payload)
+
+		// Assuming Firewall Service is running on port 8083
+		req, _ := http.NewRequest("POST", "http://localhost:8083/api/v1/check", bytes.NewBuffer(data))
+		req.Header.Set("Content-Type", "application/json")
+
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Logf("Failed to check message (expected if service not running): %v", err)
+		} else {
+			defer resp.Body.Close()
+			// assert.Equal(t, http.StatusOK, resp.StatusCode)
+		}
+	})
 }

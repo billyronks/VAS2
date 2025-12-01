@@ -2,8 +2,6 @@ FROM golang:1.24-alpine AS builder
 
 WORKDIR /app
 
-COPY go.work .
-COPY go.work.sum .
 COPY pkg ./pkg
 COPY services/workflow-engine ./services/workflow-engine
 

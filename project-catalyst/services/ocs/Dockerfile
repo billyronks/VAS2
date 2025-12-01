@@ -12,10 +12,10 @@ WORKDIR /build
 COPY pkg /build/pkg
 
 # Copy OCS service
-COPY services/ocs /build/ocs
+COPY services/ocs /build/services/ocs
 
 # Change to service directory
-WORKDIR /build/ocs
+WORKDIR /build/services/ocs
 
 # Disable Go workspace mode
 ENV GOWORK=off
