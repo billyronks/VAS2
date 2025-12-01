@@ -1,41 +1,18 @@
 FROM golang:1.24-alpine AS builder
-WORKDIR /workspace
+WORKDIR /app
+COPY pkg ./pkg
+COPY services/firewall-service ./services/firewall-service
+WORKDIR /app/services/firewall-service
 
-# Install build dependencies
-RUN apk add --no-cache git ca-certificates tzdata
-COPY . .
+ENV GOWORK=off
+
 RUN go mod download
+RUN CGO_ENABLED=0 GOOS=linux go build -o /firewall-service .
 
-# Build with optimizations
-ARG VERSION=dev
-ARG COMMIT=unknown
-ARG BUILD_TIME=unknown
+FROM gcr.io/distroless/static-debian12
 
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-  go build -a -installsuffix cgo \
-  -ldflags="-w -s -X main.Version=${VERSION} -X main.Commit=${COMMIT} -X main.BuildTime=${BUILD_TIME}" \
-  -o /out/firewall-service \
-  ./services/firewall-service
+COPY --from=builder /firewall-service /
 
-# Final stage
-FROM gcr.io/distroless/static-debian12:nonroot
+EXPOSE 8083
 
-# Copy timezone data and CA certificates
-COPY --from=builder /usr/share/zoneinfo /usr/share/zoneinfo
-COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
-
-# Copy binary
-COPY --from=builder /out/firewall-service /usr/bin/firewall-service
-
-# Use non-root user
-USER nonroot:nonroot
-
-# Health check
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD ["/usr/bin/firewall-service", "-health-check"]
-
-# Expose ports
-EXPOSE 8082 9092
-
-ENTRYPOINT ["/usr/bin/firewall-service"]
-
+CMD ["/firewall-service"]

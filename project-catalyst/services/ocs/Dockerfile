@@ -8,17 +8,20 @@ RUN apk add --no-cache git ca-certificates tzdata
 
 WORKDIR /build
 
-# Copy go workspace files
-COPY go.work* ./
+# Copy package dependencies first
+COPY pkg /build/pkg
 
-# Copy go.mod and go.sum
-COPY go.mod go.sum ./
+# Copy OCS service
+COPY services/ocs /build/ocs
+
+# Change to service directory
+WORKDIR /build/ocs
+
+# Disable Go workspace mode
+ENV GOWORK=off
 
 # Download dependencies
 RUN go mod download
-
-# Copy source code
-COPY . .
 
 # Build arguments for version info
 ARG VERSION=dev
@@ -29,8 +32,7 @@ ARG BUILD_TIME=unknown
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
     go build -a -installsuffix cgo \
     -ldflags="-w -s -X main.Version=${VERSION} -X main.Commit=${COMMIT} -X main.BuildTime=${BUILD_TIME}" \
-    -o /out/ocs-service \
-    ./services/ocs
+    -o /out/ocs-service .
 
 # Final stage
 FROM gcr.io/distroless/static-debian12:nonroot

@@ -4,10 +4,15 @@ WORKDIR /app
 
 COPY go.work .
 COPY go.work.sum .
-COPY project-catalyst/pkg ./project-catalyst/pkg
-COPY project-catalyst/services/workflow-engine ./project-catalyst/services/workflow-engine
+COPY pkg ./pkg
+COPY services/workflow-engine ./services/workflow-engine
 
-WORKDIR /app/project-catalyst/services/workflow-engine
+# Change to service directory
+WORKDIR /app/services/workflow-engine
+
+# Disable Go workspace mode
+ENV GOWORK=off
+
 RUN go mod download
 
 RUN CGO_ENABLED=0 GOOS=linux go build -o /workflow-engine .

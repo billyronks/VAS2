@@ -25,6 +25,8 @@ import (
 	"github.com/project-catalyst/pkg/messaging"
 	"github.com/project-catalyst/pkg/observability"
 	"github.com/project-catalyst/pkg/server"
+	"github.com/project-catalyst/services/firewall-service/internal/engine"
+	"github.com/project-catalyst/services/firewall-service/internal/fraud"
 )
 
 type firewallPolicy struct {
@@ -44,12 +46,19 @@ type incident struct {
 
 type firewallState struct {
 	sync.RWMutex
-	policies  map[string]firewallPolicy
-	incidents []incident
+	policies      map[string]firewallPolicy
+	incidents     []incident
+	engine        *engine.Engine
+	fraudDetector *fraud.Detector
 }
 
 func newFirewallState() *firewallState {
-	return &firewallState{policies: map[string]firewallPolicy{}, incidents: []incident{}}
+	return &firewallState{
+		policies:      map[string]firewallPolicy{},
+		incidents:     []incident{},
+		engine:        engine.NewEngine(5 * time.Minute),
+		fraudDetector: fraud.NewDetector(1*time.Minute, 100), // 100 msgs per minute threshold
+	}
 }
 
 func (s *firewallState) upsertPolicy(p firewallPolicy) firewallPolicy {
@@ -59,6 +68,35 @@ func (s *firewallState) upsertPolicy(p firewallPolicy) firewallPolicy {
 		p.ID = generateID()
 	}
 	s.policies[p.ID] = p
+	
+	// Reconfigure engine
+	var rules []engine.Rule
+	for _, pol := range s.policies {
+		if !pol.Enabled {
+			continue
+		}
+		// Convert map rules to engine.Rule
+		// This is a simplified conversion for the prototype
+		for _, r := range pol.Rules {
+			rule := engine.Rule{
+				ID:          p.ID, // Using Policy ID as Rule ID group
+				Description: p.Name,
+				Action:      engine.ActionAllow, // Default
+			}
+			if act, ok := r["action"].(string); ok {
+				rule.Action = engine.Action(act)
+			}
+			if src, ok := r["source_prefix"].(string); ok {
+				rule.SourcePrefix = src
+			}
+			if dst, ok := r["destination"].(string); ok {
+				rule.Destination = dst
+			}
+			rules = append(rules, rule)
+		}
+	}
+	s.engine.Configure(rules, nil)
+	
 	return p
 }
 

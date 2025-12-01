@@ -2,6 +2,8 @@ import { Link, Route, Routes } from 'react-router-dom';
 import DashboardPage from './pages/Dashboard';
 import TenantsPage from './pages/Tenants';
 import SecurityPage from './pages/Security';
+import FirewallRules from './pages/FirewallRules';
+import TrafficLogs from './pages/TrafficLogs';
 
 const App = () => {
   return (
@@ -13,6 +15,8 @@ const App = () => {
             <li><Link to="/">Overview</Link></li>
             <li><Link to="/tenants">Tenants</Link></li>
             <li><Link to="/security">Security</Link></li>
+            <li><Link to="/firewall">Firewall Rules</Link></li>
+            <li><Link to="/logs">Traffic Logs</Link></li>
           </ul>
         </nav>
       </aside>
@@ -21,6 +25,8 @@ const App = () => {
           <Route path="/" element={<DashboardPage />} />
           <Route path="/tenants" element={<TenantsPage />} />
           <Route path="/security" element={<SecurityPage />} />
+          <Route path="/firewall" element={<FirewallRules />} />
+          <Route path="/logs" element={<TrafficLogs />} />
         </Routes>
       </main>
     </div>

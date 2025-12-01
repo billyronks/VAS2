@@ -21,7 +21,7 @@ services:
       - dragonfly_data:/data
 
   yugabyte:
-    image: yugabytedb/yugabyte:2.19.0.0-b165
+    image: yugabytedb/yugabyte:latest
     ports:
       - "7000:7000"
       - "9000:9000"
