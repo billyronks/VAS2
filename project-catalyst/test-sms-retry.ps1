@@ -1,7 +1,7 @@
 $ErrorActionPreference = "Continue"
 
 # Configuration
-$RemoteHost = "102.217.214.64"
+$RemoteHost = "localhost"
 $UMH_Port = 8091
 $MaxRetries = 50
 $RetryDelaySeconds = 5
