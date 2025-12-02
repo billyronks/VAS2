@@ -24,9 +24,9 @@ services:
     image: yugabytedb/yugabyte:latest
     ports:
       - "7000:7000"
-      - "9000:9000"
-      - "5433:5433"
-      - "9042:9042"
+      - "9001:9000"
+      - "5434:5433"
+      - "9043:9042"
     command: bin/yugabyted start --daemon=false --ui=false
     volumes:
       - yugabyte_data:/var/data
@@ -37,7 +37,7 @@ services:
       context: .
       dockerfile: services/sdp-core/Dockerfile
     ports:
-      - "8080:8080"
+      - "8090:8080"
     environment:
       - DBAAS_MONGODB_URI=mongodb://mongodb:27017
       - DBAAS_REDIS_ADDRS=dragonfly:6379
@@ -51,7 +51,7 @@ services:
       context: .
       dockerfile: services/umh-core/Dockerfile
     ports:
-      - "8081:8081"
+      - "8091:8081"
     environment:
       - DBAAS_MONGODB_URI=mongodb://mongodb:27017
       - DBAAS_REDIS_ADDRS=dragonfly:6379
@@ -64,7 +64,7 @@ services:
       context: .
       dockerfile: services/ocs/Dockerfile
     ports:
-      - "8086:8086"
+      - "8096:8086"
     environment:
       - DBAAS_YUGABYTE_HOST=yugabyte
       - DBAAS_YUGABYTE_PORT=5433
@@ -81,7 +81,7 @@ services:
       context: .
       dockerfile: services/messaging-hub/Dockerfile
     ports:
-      - "8085:8085"
+      - "8095:8085"
     environment:
       - DBAAS_REDIS_ADDRS=dragonfly:6379
     depends_on:
@@ -92,7 +92,7 @@ services:
       context: .
       dockerfile: services/compliance-service/Dockerfile
     ports:
-      - "8082:8082"
+      - "8092:8082"
     environment:
       - DBAAS_MONGODB_URI=mongodb://mongodb:27017
     depends_on:
@@ -103,7 +103,7 @@ services:
       context: .
       dockerfile: services/firewall-service/Dockerfile
     ports:
-      - "8083:8083"
+      - "8093:8083"
     environment:
       - DBAAS_REDIS_ADDRS=dragonfly:6379
     depends_on:
@@ -114,7 +114,7 @@ services:
       context: .
       dockerfile: services/interactive-gateway/Dockerfile
     ports:
-      - "8084:8084"
+      - "8094:8084"
     environment:
       - DBAAS_REDIS_ADDRS=dragonfly:6379
     depends_on:
@@ -125,11 +125,21 @@ services:
       context: .
       dockerfile: services/workflow-engine/Dockerfile
     ports:
-      - "8087:8087"
+      - "8097:8087"
     environment:
       - DBAAS_MONGODB_URI=mongodb://mongodb:27017
     depends_on:
       - mongodb
+
+  dashboard-ui:
+    build:
+      context: ui/dashboard-main
+      dockerfile: Dockerfile
+    ports:
+      - "3000:80"
+    depends_on:
+      - sdp-core
+      - firewall-service
 
 volumes:
   mongodb_data:
