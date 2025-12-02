@@ -264,7 +264,7 @@ func (f *flowService) PublishFlow(ctx context.Context, payload *structpb.Struct)
 
 var flowServiceDesc = grpc.ServiceDesc{
 	ServiceName: "vas.interactive.v1.FlowService",
-	HandlerType: (*flowService)(nil),
+	HandlerType: nil,
 	Methods: []grpc.MethodDesc{
 		{
 			MethodName: "ListFlows",

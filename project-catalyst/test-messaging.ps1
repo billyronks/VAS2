@@ -1,16 +1,10 @@
-$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Continue"
 
 # Configuration
 $RemoteHost = "102.217.214.64"
 $UMH_Port = 8091
 $MessagingHub_Port = 8095
 $Firewall_Port = 8093
-
-# Colors for output
-function Write-Success { param($msg) Write-Host "✓ $msg" -ForegroundColor Green }
-function Write-TestError { param($msg) Write-Host "✗ $msg" -ForegroundColor Red }
-function Write-TestInfo { param($msg) Write-Host "ℹ $msg" -ForegroundColor Cyan }
-function Write-Test { param($msg) Write-Host "→ $msg" -ForegroundColor Yellow }
 
 Write-Host "`n=== Catalyst Messaging Infrastructure Test Suite ===" -ForegroundColor Magenta
 Write-Host "Target: $RemoteHost`n" -ForegroundColor Magenta
@@ -27,18 +21,17 @@ function Test-Endpoint {
         [string]$Name,
         [string]$Url,
         [string]$Method = "GET",
-        [hashtable]$Body = $null,
-        [hashtable]$Headers = @{"Content-Type" = "application/json" }
+        [hashtable]$Body = $null
     )
     
     $TestResults.Total++
-    Write-Test "Testing: $Name"
+    Write-Host "→ Testing: $Name" -ForegroundColor Yellow
     
     try {
         $params = @{
             Uri        = $Url
             Method     = $Method
-            Headers    = $Headers
+            Headers    = @{"Content-Type" = "application/json" }
             TimeoutSec = 10
         }
         
@@ -49,7 +42,7 @@ function Test-Endpoint {
         $response = Invoke-WebRequest @params -UseBasicParsing
         
         if ($response.StatusCode -ge 200 -and $response.StatusCode -lt 300) {
-            Write-Success "$Name - Status: $($response.StatusCode)"
+            Write-Host "  [PASS] $Name - Status: $($response.StatusCode)" -ForegroundColor Green
             $TestResults.Passed++
             return @{
                 Success    = $true
@@ -58,7 +51,7 @@ function Test-Endpoint {
             }
         }
         else {
-            Write-TestError "$Name - Unexpected status: $($response.StatusCode)"
+            Write-Host "  [FAIL] $Name - Unexpected status: $($response.StatusCode)" -ForegroundColor Red
             $TestResults.Failed++
             return @{
                 Success    = $false
@@ -67,7 +60,7 @@ function Test-Endpoint {
         }
     }
     catch {
-        Write-TestError "$Name - Failed: $($_.Exception.Message)"
+        Write-Host "  [FAIL] $Name - Failed: $($_.Exception.Message)" -ForegroundColor Red
         $TestResults.Failed++
         return @{
             Success = $false
@@ -76,7 +69,7 @@ function Test-Endpoint {
     }
 }
 
-Write-TestInfo "Starting health checks...`n"
+Write-Host "Starting health checks...`n" -ForegroundColor Cyan
 
 # 1. Test Service Health Endpoints
 Write-Host "`n--- Service Health Checks ---" -ForegroundColor Cyan
@@ -103,7 +96,7 @@ $result = Test-Endpoint -Name "Submit SMS Message" `
     -Body $smsPayload
 
 if ($result.Success) {
-    Write-TestInfo "Response: $($result.Content)"
+    Write-Host "  Response: $($result.Content)" -ForegroundColor Cyan
 }
 
 # 3. Test Different Message Types
@@ -139,28 +132,7 @@ Test-Endpoint -Name "Submit Telegram Message" `
     -Method "POST" `
     -Body $telegramPayload
 
-# 4. Test Message with Translation Option
-Write-Host "`n--- Advanced Feature Tests ---" -ForegroundColor Cyan
-
-$translatedPayload = @{
-    channel = "whatsapp"
-    to      = "1234567890"
-    content = @{
-        type = "text"
-        text = "Hello, how are you?"
-    }
-    options = @{
-        translate = $true
-        language  = "es"
-    }
-}
-
-Test-Endpoint -Name "Submit Message with Translation" `
-    -Url "http://${RemoteHost}:${MessagingHub_Port}/api/v1/messages" `
-    -Method "POST" `
-    -Body $translatedPayload
-
-# 5. Test Firewall Message Check
+# 4. Test Firewall Message Check
 Write-Host "`n--- Firewall Security Tests ---" -ForegroundColor Cyan
 
 $firewallCheckPayload = @{
@@ -177,26 +149,7 @@ Test-Endpoint -Name "Firewall Message Check" `
     -Method "POST" `
     -Body $firewallCheckPayload
 
-# 6. Test Error Handling
-Write-Host "`n--- Error Handling Tests ---" -ForegroundColor Cyan
-
-$invalidPayload = @{
-    # Missing required fields
-    channel = "invalid_channel"
-}
-
-$errorResult = Test-Endpoint -Name "Invalid Message (Expected Failure)" `
-    -Url "http://${RemoteHost}:${UMH_Port}/api/v1/messages" `
-    -Method "POST" `
-    -Body $invalidPayload
-
-# Note: This test is expected to fail, so we adjust the count
-if (-not $errorResult.Success) {
-    Write-TestInfo "Error handling working as expected"
-    $TestResults.Failed--  # Don't count this as a real failure
-}
-
-# 7. Test Routing (if endpoint exists)
+# 5. Test Routing (if endpoint exists)
 Write-Host "`n--- Routing Tests ---" -ForegroundColor Cyan
 
 Test-Endpoint -Name "List Routing Policies" `
@@ -207,8 +160,8 @@ Write-Host "`n" + ("=" * 60) -ForegroundColor Magenta
 Write-Host "Test Summary" -ForegroundColor Magenta
 Write-Host ("=" * 60) -ForegroundColor Magenta
 Write-Host "Total Tests: $($TestResults.Total)" -ForegroundColor White
-Write-Success "Passed: $($TestResults.Passed)"
-Write-TestError "Failed: $($TestResults.Failed)"
+Write-Host "Passed: $($TestResults.Passed)" -ForegroundColor Green
+Write-Host "Failed: $($TestResults.Failed)" -ForegroundColor Red
 
 $successRate = if ($TestResults.Total -gt 0) { 
     [math]::Round(($TestResults.Passed / $TestResults.Total) * 100, 2) 

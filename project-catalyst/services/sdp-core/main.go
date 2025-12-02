@@ -317,7 +317,7 @@ func (s *orchestrationService) DeployWorkflow(ctx context.Context, payload *stru
 
 var orchestrationServiceDesc = grpc.ServiceDesc{
 	ServiceName: "vas.sdp.v1.OrchestrationService",
-	HandlerType: (*orchestrationService)(nil),
+	HandlerType: nil,
 	Methods: []grpc.MethodDesc{
 		{
 			MethodName: "ListTenants",

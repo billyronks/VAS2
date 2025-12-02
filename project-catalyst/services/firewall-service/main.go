@@ -459,7 +459,7 @@ func mustJSON(v interface{}) []byte {
 
 var policyServiceDesc = grpc.ServiceDesc{
 	ServiceName: "vas.firewall.v1.PolicyService",
-	HandlerType: (*policyService)(nil),
+	HandlerType: nil,
 	Methods: []grpc.MethodDesc{
 		{
 			MethodName: "ListPolicies",

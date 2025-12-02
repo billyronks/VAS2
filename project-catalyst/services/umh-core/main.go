@@ -111,6 +111,12 @@ func main() {
 	logger := logging.NewLogger(cfg.ServiceName)
 	secret := os.Getenv("UMH_JWT_SECRET")
 	authValidator := auth.Validator{Issuer: cfg.JWTIssuer, Audiences: cfg.AllowedAudiences, Secret: []byte(secret)}
+	
+	// Check if auth is disabled for testing/development
+	disableAuth := os.Getenv("UMH_DISABLE_AUTH") == "true"
+	if disableAuth {
+		logger.Info("authentication disabled for testing/development")
+	}
 
 	mongoClient, err := mongodb.NewClient(context.Background(), mongodb.Config{
 		URI:      cfg.DBaaSMongoDBURI,
@@ -129,7 +135,7 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 
-	mux.Handle("/api/v1/routes", authValidator.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	routesHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
 			respondJSON(w, state.listRoutes())
@@ -147,9 +153,10 @@ func main() {
 		default:
 			http.NotFound(w, r)
 		}
-	})))
+	})
+	mux.Handle("/api/v1/routes", conditionalAuth(disableAuth, authValidator, routesHandler))
 
-	mux.Handle("/api/v1/messages", authValidator.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	messagesHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.NotFound(w, r)
 			return
@@ -178,23 +185,30 @@ func main() {
 		state.addMessage(msg)
 		_ = producer.Publish(r.Context(), []byte(msg.TenantID), mustJSON(msg))
 		respondWithStatus(w, map[string]string{"id": msg.ID, "status": msg.Status}, http.StatusAccepted)
-	})))
+	})
+	mux.Handle("/api/v1/messages", conditionalAuth(disableAuth, authValidator, messagesHandler))
 
 	tlsConfig := loadTLSConfig(cfg)
 	httpServer := server.NewHTTPServer(mux, addrFromPort(cfg.HTTPPort), &server.Config{TLSConfig: tlsConfig})
-	grpcServer, err := server.NewGRPCServer(addrFromPort(cfg.GRPCPort), tlsConfig)
-	if err != nil {
-		logger.Error("grpc init", "error", err)
-		return
-	}
-
-	grpcSvc := &messagingService{state: state, producer: producer}
-	grpcServer.Server.RegisterService(&messagingServiceDesc, grpcSvc)
+	
+	// Temporarily disable gRPC to focus on HTTP API
+	// grpcServer, err := server.NewGRPCServer(addrFromPort(cfg.GRPCPort), tlsConfig)
+	// if err != nil {
+	// 	logger.Error("grpc init", "error", err)
+	// 	return
+	// }
+	//
+	// if grpcServer != nil && grpcServer.Server != nil {
+	// 	grpcSvc := &messagingService{state: state, producer: producer}
+	// 	grpcServer.Server.RegisterService(&messagingServiceDesc, grpcSvc)
+	// } else {
+	// 	logger.Warn("grpc server not initialized, skipping service registration")
+	// }
 
 	metrics := observability.NewMetricsServer()
 
 	var wg sync.WaitGroup
-	wg.Add(3)
+	wg.Add(2) // Changed from 3 to 2 since we're not starting gRPC
 
 	go func() {
 		defer wg.Done()
@@ -203,12 +217,13 @@ func main() {
 		}
 	}()
 
-	go func() {
-		defer wg.Done()
-		if err := grpcServer.Start(ctx, logger); err != nil {
-			logger.Error("grpc", "error", err)
-		}
-	}()
+	// Commented out gRPC server start
+	// go func() {
+	// 	defer wg.Done()
+	// 	if err := grpcServer.Start(ctx, logger); err != nil {
+	// 		logger.Error("grpc", "error", err)
+	// 	}
+	// }()
 
 	go func() {
 		defer wg.Done()
@@ -257,6 +272,14 @@ func mustJSON(v interface{}) []byte {
 	return data
 }
 
+// conditionalAuth applies auth middleware only if auth is enabled
+func conditionalAuth(disableAuth bool, validator auth.Validator, handler http.Handler) http.Handler {
+	if disableAuth {
+		return handler
+	}
+	return validator.Middleware(handler)
+}
+
 type messagingService struct {
 	state    *umhState
 	producer *messaging.Producer
@@ -297,7 +320,7 @@ func (m *messagingService) ListRoutes(ctx context.Context, _ *structpb.Struct) (
 
 var messagingServiceDesc = grpc.ServiceDesc{
 	ServiceName: "vas.umh.v1.MessagingService",
-	HandlerType: (*messagingService)(nil),
+	HandlerType: nil,
 	Methods: []grpc.MethodDesc{
 		{
 			MethodName: "SubmitMessage",

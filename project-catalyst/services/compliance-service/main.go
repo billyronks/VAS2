@@ -278,7 +278,7 @@ func (a *auditService) SearchAudits(ctx context.Context, payload *structpb.Struc
 
 var auditServiceDesc = grpc.ServiceDesc{
 	ServiceName: "vas.compliance.v1.AuditService",
-	HandlerType: (*auditService)(nil),
+	HandlerType: nil,
 	Methods: []grpc.MethodDesc{
 		{
 			MethodName: "SearchAudits",
