@@ -105,6 +105,9 @@ func loadConfig() *Config {
 			Database: getEnv("DBAAS_YUGABYTE_DB", "ocs"),
 			MinConns: 5,
 			MaxConns: 20,
+			MaxConnLifetime: 30 * time.Minute,
+			MaxConnIdleTime: 5 * time.Minute,
+			HealthCheckPeriod: 1 * time.Minute,
 		},
 		Dragonfly: dragonfly.Config{
 			Addrs: []string{getEnv("DBAAS_DRAGONFLY_ADDR", "dragonfly:6379")},
