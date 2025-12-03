@@ -190,25 +190,23 @@ func main() {
 
 	tlsConfig := loadTLSConfig(cfg)
 	httpServer := server.NewHTTPServer(mux, addrFromPort(cfg.HTTPPort), &server.Config{TLSConfig: tlsConfig})
-	
-	// Temporarily disable gRPC to focus on HTTP API
-	// grpcServer, err := server.NewGRPCServer(addrFromPort(cfg.GRPCPort), tlsConfig)
-	// if err != nil {
-	// 	logger.Error("grpc init", "error", err)
-	// 	return
-	// }
-	//
-	// if grpcServer != nil && grpcServer.Server != nil {
-	// 	grpcSvc := &messagingService{state: state, producer: producer}
-	// 	grpcServer.Server.RegisterService(&messagingServiceDesc, grpcSvc)
-	// } else {
-	// 	logger.Warn("grpc server not initialized, skipping service registration")
-	// }
+	grpcServer, err := server.NewGRPCServer(addrFromPort(cfg.GRPCPort), tlsConfig)
+	if err != nil {
+		logger.Error("grpc init", "error", err)
+		return
+	}
+
+	if grpcServer != nil && grpcServer.Server != nil {
+		grpcSvc := &messagingService{state: state, producer: producer}
+		grpcServer.Server.RegisterService(&messagingServiceDesc, grpcSvc)
+	} else {
+		logger.Warn("grpc server not initialized, skipping service registration")
+	}
 
 	metrics := observability.NewMetricsServer()
 
 	var wg sync.WaitGroup
-	wg.Add(2) // Changed from 3 to 2 since we're not starting gRPC
+	wg.Add(3)
 
 	go func() {
 		defer wg.Done()
@@ -217,13 +215,12 @@ func main() {
 		}
 	}()
 
-	// Commented out gRPC server start
-	// go func() {
-	// 	defer wg.Done()
-	// 	if err := grpcServer.Start(ctx, logger); err != nil {
-	// 		logger.Error("grpc", "error", err)
-	// 	}
-	// }()
+	go func() {
+		defer wg.Done()
+		if err := grpcServer.Start(ctx, logger); err != nil {
+			logger.Error("grpc", "error", err)
+		}
+	}()
 
 	go func() {
 		defer wg.Done()
@@ -280,6 +277,11 @@ func conditionalAuth(disableAuth bool, validator auth.Validator, handler http.Ha
 	return validator.Middleware(handler)
 }
 
+type MessagingServiceServer interface {
+	SubmitMessage(context.Context, *structpb.Struct) (*structpb.Struct, error)
+	ListRoutes(context.Context, *structpb.Struct) (*structpb.Struct, error)
+}
+
 type messagingService struct {
 	state    *umhState
 	producer *messaging.Producer
@@ -320,7 +322,7 @@ func (m *messagingService) ListRoutes(ctx context.Context, _ *structpb.Struct) (
 
 var messagingServiceDesc = grpc.ServiceDesc{
 	ServiceName: "vas.umh.v1.MessagingService",
-	HandlerType: nil,
+	HandlerType: (*MessagingServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
 			MethodName: "SubmitMessage",
