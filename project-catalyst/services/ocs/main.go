@@ -103,6 +103,8 @@ func loadConfig() *Config {
 			Username: getEnv("DBAAS_YUGABYTE_USER", "yugabyte"),
 			Password: getEnv("DBAAS_YUGABYTE_PASSWORD", "yugabyte"),
 			Database: getEnv("DBAAS_YUGABYTE_DB", "ocs"),
+			MinConns: 5,
+			MaxConns: 20,
 		},
 		Dragonfly: dragonfly.Config{
 			Addrs: []string{getEnv("DBAAS_DRAGONFLY_ADDR", "dragonfly:6379")},

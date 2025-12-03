@@ -39,9 +39,9 @@ services:
     ports:
       - "8090:8080"
     environment:
-      - DBAAS_MONGODB_URI=mongodb+srv://project-catalyst-usr:jz4NrOsbnFeh27fN@cluster0.vt7bjwg.mongodb.net/project-catalyst?appName=Cluster0
-      - DBAAS_REDIS_ADDRS=dragonfly:6379
-      - LOG_LEVEL=debug
+      - SDP_DBAAS_MONGODB_URI=mongodb://mongodb:27017
+      - SDP_DBAAS_REDIS_ADDRS=dragonfly:6379
+      - SDP_LOG_LEVEL=debug
     depends_on:
       - dragonfly
 
@@ -84,7 +84,7 @@ services:
     ports:
       - "8095:8085"
     environment:
-      - DBAAS_REDIS_ADDRS=dragonfly:6379
+      - MESSAGING_HUB_DBAAS_REDIS_ADDRS=dragonfly:6379
     depends_on:
       - dragonfly
 
@@ -95,7 +95,7 @@ services:
     ports:
       - "8092:8082"
     environment:
-      - DBAAS_MONGODB_URI=mongodb+srv://project-catalyst-usr:jz4NrOsbnFeh27fN@cluster0.vt7bjwg.mongodb.net/project-catalyst?appName=Cluster0
+      - COMPLIANCE_DBAAS_MONGODB_URI=mongodb://mongodb:27017
 
   firewall-service:
     build:
@@ -126,7 +126,7 @@ services:
     ports:
       - "8097:8087"
     environment:
-      - DBAAS_MONGODB_URI=mongodb+srv://project-catalyst-usr:jz4NrOsbnFeh27fN@cluster0.vt7bjwg.mongodb.net/project-catalyst?appName=Cluster0
+      - WORKFLOW_DBAAS_MONGODB_URI=mongodb://mongodb:27017
 
   dashboard-ui:
     build:

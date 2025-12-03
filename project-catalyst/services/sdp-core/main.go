@@ -25,6 +25,7 @@ import (
 	"github.com/project-catalyst/pkg/messaging"
 	"github.com/project-catalyst/pkg/observability"
 	"github.com/project-catalyst/pkg/server"
+	"github.com/golang-jwt/jwt/v5"
 	"go.mongodb.org/mongo-driver/bson"
 )
 
@@ -173,7 +174,7 @@ func main() {
 		}
 	})))
 
-	mux.Handle("/api/v1/tenants/", authValidator.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	var workflowsHandler http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.NotFound(w, r)
 			return
@@ -198,7 +199,52 @@ func main() {
 			return
 		}
 		respondWithStatus(w, map[string]string{"status": "accepted"}, http.StatusAccepted)
-	})))
+	})
+
+	mux.Handle("/api/v1/tenants/", authValidator.Middleware(workflowsHandler))
+
+	// Token Generation Endpoint (Unauthenticated for Dev/Dashboard usage)
+	mux.HandleFunc("/api/v1/tokens", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.NotFound(w, r)
+			return
+		}
+		var payload struct {
+			TenantID string   `json:"tenantId"`
+			Scopes   []string `json:"scopes"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			http.Error(w, "invalid payload", http.StatusBadRequest)
+			return
+		}
+		
+		// Default values if missing
+		if payload.TenantID == "" {
+			payload.TenantID = "default-tenant"
+		}
+		if len(payload.Scopes) == 0 {
+			payload.Scopes = []string{"admin"}
+		}
+
+		// Create Token
+		claims := auth.Claims{
+			TenantID: payload.TenantID,
+			Scopes:   payload.Scopes,
+			RegisteredClaims: jwt.RegisteredClaims{
+				ExpiresAt: jwt.NewNumericDate(time.Now().Add(24 * time.Hour)),
+				Issuer:    cfg.JWTIssuer,
+				Audience:  cfg.AllowedAudiences,
+			},
+		}
+		token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+		signedToken, err := token.SignedString([]byte(secret))
+		if err != nil {
+			http.Error(w, "failed to sign token", http.StatusInternalServerError)
+			return
+		}
+		
+		respondJSON(w, map[string]string{"token": signedToken})
+	})
 
 	tlsConfig := loadTLSConfig(cfg)
 	httpServer := server.NewHTTPServer(mux, addrFromPort(cfg.HTTPPort), &server.Config{TLSConfig: tlsConfig})
@@ -315,9 +361,14 @@ func (s *orchestrationService) DeployWorkflow(ctx context.Context, payload *stru
 	return structpb.NewStruct(map[string]interface{}{"status": "accepted"})
 }
 
+type OrchestrationServiceServer interface {
+	ListTenants(context.Context, *emptypb.Empty) (*structpb.Struct, error)
+	DeployWorkflow(context.Context, *structpb.Struct) (*structpb.Struct, error)
+}
+
 var orchestrationServiceDesc = grpc.ServiceDesc{
 	ServiceName: "vas.sdp.v1.OrchestrationService",
-	HandlerType: nil,
+	HandlerType: (*OrchestrationServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
 			MethodName: "ListTenants",

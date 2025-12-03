@@ -3,6 +3,9 @@ import DashboardPage from './pages/Dashboard';
 import TenantsPage from './pages/Tenants';
 import SecurityPage from './pages/Security';
 import FirewallRules from './pages/FirewallRules';
+import RoutesPage from './pages/Routes';
+import MetricsPage from './pages/Metrics';
+import TokensPage from './pages/Tokens';
 import TrafficLogs from './pages/TrafficLogs';
 
 const App = () => {
@@ -17,6 +20,9 @@ const App = () => {
             <li><Link to="/security">Security</Link></li>
             <li><Link to="/firewall">Firewall Rules</Link></li>
             <li><Link to="/logs">Traffic Logs</Link></li>
+            <li><Link to="/routes">Routes</Link></li>
+            <li><Link to="/metrics">Metrics</Link></li>
+            <li><Link to="/tokens">Tokens</Link></li>
           </ul>
         </nav>
       </aside>
@@ -27,6 +33,9 @@ const App = () => {
           <Route path="/security" element={<SecurityPage />} />
           <Route path="/firewall" element={<FirewallRules />} />
           <Route path="/logs" element={<TrafficLogs />} />
+          <Route path="/routes" element={<RoutesPage />} />
+          <Route path="/metrics" element={<MetricsPage />} />
+          <Route path="/tokens" element={<TokensPage />} />
         </Routes>
       </main>
     </div>

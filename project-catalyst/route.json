@@ -1,0 +1,10 @@
+{
+    "name": "default-sms-route",
+    "priority": 10,
+    "criteria": {
+        "channel": "sms"
+    },
+    "actions": {
+        "provider": "mock"
+    }
+}

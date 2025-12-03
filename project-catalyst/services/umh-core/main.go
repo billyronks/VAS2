@@ -68,7 +68,7 @@ func (s *umhState) listRoutes() []routePolicy {
 	}
 	defer cursor.Close(ctx)
 
-	var routes []routePolicy
+	routes := []routePolicy{}
 	if err := cursor.All(ctx, &routes); err != nil {
 		logging.NewLogger("umh-core").Error("failed to decode routes", "error", err)
 		return []routePolicy{}
