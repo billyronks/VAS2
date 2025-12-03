@@ -103,6 +103,8 @@ func loadConfig() *Config {
 			Username: getEnv("DBAAS_YUGABYTE_USER", "yugabyte"),
 			Password: getEnv("DBAAS_YUGABYTE_PASSWORD", "yugabyte"),
 			Database: getEnv("DBAAS_YUGABYTE_DB", "ocs"),
+			SSLMode: "disable",
+			DefaultIsolation: "READ COMMITTED",
 			MinConns: 5,
 			MaxConns: 20,
 			MaxConnLifetime: 30 * time.Minute,
