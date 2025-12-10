@@ -208,6 +208,7 @@ func (s *OCSService) startHTTPServer() {
 
 		// Rating endpoints
 		v1.POST("/rating/rule", s.handleCreateRatingRule)
+		v1.GET("/rating/rules", s.handleListRatingRules) // New endpoint
 		v1.GET("/rating/calculate", s.handleCalculateRate)
 
 		// Session endpoints
@@ -220,11 +221,18 @@ func (s *OCSService) startHTTPServer() {
 
 		// Prediction endpoints
 		v1.GET("/predict/depletion/:subscriberId", s.handlePredictDepletion)
+
+		// Admin/Dashboard endpoints
+		v1.GET("/subscribers", s.handleListSubscribers)
+		v1.POST("/admin/charge", s.handleAdminCharge)
 	}
+
+	// Apply CORS
+	handler := enableCORS(router)
 
 	s.httpServer = &http.Server{
 		Addr:         ":" + s.config.HTTPPort,
-		Handler:      router,
+		Handler:      handler,
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 30 * time.Second,
 		IdleTimeout:  120 * time.Second,

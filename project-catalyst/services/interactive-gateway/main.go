@@ -157,8 +157,26 @@ func main() {
 		respondJSON(w, state.listSessions())
 	})))
 
+    // Stats Endpoint (No Auth for Dashboard consistency/simplicity in this demo)
+    mux.HandleFunc("/api/v1/stats", func(w http.ResponseWriter, r *http.Request) {
+        if r.Method != http.MethodGet {
+            http.NotFound(w, r)
+            return
+        }
+        flows := state.listFlows()
+        sessions := state.listSessions()
+        stats := map[string]int{
+            "flows_count":     len(flows),
+            "active_sessions": len(sessions),
+        }
+        respondJSON(w, stats)
+    })
+
+    // Apply CORS
+    handler := enableCORS(mux)
+
 	tlsConfig := loadTLSConfig(cfg)
-	httpServer := server.NewHTTPServer(mux, addrFromPort(cfg.HTTPPort), &server.Config{TLSConfig: tlsConfig})
+	httpServer := server.NewHTTPServer(handler, addrFromPort(cfg.HTTPPort), &server.Config{TLSConfig: tlsConfig})
 	grpcServer, err := server.NewGRPCServer(addrFromPort(cfg.GRPCPort), tlsConfig)
 	if err != nil {
 		logger.Error("grpc", "error", err)

@@ -105,6 +105,31 @@ func (bm *BalanceManager) GetBalance(ctx context.Context, subscriberID string) (
 	return &acc, nil
 }
 
+// ListAccounts retrieves a list of balance accounts with pagination
+func (bm *BalanceManager) ListAccounts(ctx context.Context, limit, offset int) ([]*BalanceAccount, error) {
+	rows, err := bm.client.Query(ctx, "default", yugabyte.TierPro, `
+		SELECT account_id, subscriber_id, account_type, main_balance, bonus_balance, promotional_balance, currency, status, expiry_date 
+		FROM balance_accounts 
+		ORDER BY created_at DESC
+		LIMIT $1 OFFSET $2
+	`, limit, offset)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list accounts: %w", err)
+	}
+	defer rows.Close()
+
+	var accounts []*BalanceAccount
+	for rows.Next() {
+		var acc BalanceAccount
+		if err := rows.Scan(&acc.AccountID, &acc.SubscriberID, &acc.AccountType, &acc.MainBalance, &acc.BonusBalance, &acc.PromotionalBalance, &acc.Currency, &acc.Status, &acc.ExpiryDate); err != nil {
+			return nil, fmt.Errorf("failed to scan account: %w", err)
+		}
+		accounts = append(accounts, &acc)
+	}
+
+	return accounts, nil
+}
+
 // CheckBalance checks if sufficient balance is available
 func (bm *BalanceManager) CheckBalance(ctx context.Context, subscriberID string, amount decimal.Decimal) (bool, decimal.Decimal, error) {
 	account, err := bm.GetBalance(ctx, subscriberID)
@@ -259,7 +284,7 @@ func (bm *BalanceManager) ReleaseReservation(ctx context.Context, reservationID 
 	return nil
 }
 
-// TopUp adds balance to subscriber's account
+// TopUp adds balance to subscriber's account, creating it if it doesn't exist
 func (bm *BalanceManager) TopUp(ctx context.Context, subscriberID string, amount decimal.Decimal, transactionType string) error {
 	return bm.client.Transaction(ctx, "default", yugabyte.TierPro, func(tx pgx.Tx) error {
 		// Determine which column to update
@@ -275,8 +300,45 @@ func (bm *BalanceManager) TopUp(ctx context.Context, subscriberID string, amount
 			column = "main_balance"
 		}
 
-		query := fmt.Sprintf("UPDATE balance_accounts SET %s = %s + $1, updated_at = NOW() WHERE subscriber_id = $2", column, column)
-		_, err := tx.Exec(ctx, query, amount, subscriberID)
+		// Use Upsert (Insert on Conflict) to handle both new and existing accounts
+		// We need to provide default values for other columns when creating a new account
+		query := fmt.Sprintf(`
+			INSERT INTO balance_accounts (subscriber_id, account_id, account_type, %s, currency, status, created_at, updated_at, main_balance, bonus_balance, promotional_balance)
+			VALUES ($1, $2, 'prepaid', $3, 'USD', 'active', NOW(), NOW(), 0, 0, 0)
+			ON CONFLICT (subscriber_id) 
+			DO UPDATE SET %s = balance_accounts.%s + $3, updated_at = NOW()
+		`, column, column, column)
+
+		// Note: We're passing amount ($3) twice in the values clause if column is main_balance, 
+		// but the query construction above is a bit tricky with dynamic columns.
+		// Let's simplify: always insert with 0s, then update. 
+		// Actually, Yugabyte/Postgres ON CONFLICT is atomic.
+		
+		// Correct approach for dynamic column:
+		// The VALUES part needs to put 'amount' in the correct column.
+		// Since we default others to 0, we can just construct the query carefully.
+		
+		var mainVal, bonusVal, promoVal decimal.Decimal
+		switch column {
+		case "main_balance":
+			mainVal = amount
+		case "bonus_balance":
+			bonusVal = amount
+		case "promotional_balance":
+			promoVal = amount
+		}
+
+		accountID := uuid.New().String()
+
+		query = fmt.Sprintf(`
+			INSERT INTO balance_accounts (subscriber_id, account_id, account_type, main_balance, bonus_balance, promotional_balance, currency, status, created_at, updated_at, expiry_date)
+			VALUES ($1, $2, 'prepaid', $3, $4, $5, 'USD', 'active', NOW(), NOW(), NOW() + INTERVAL '1 year')
+			ON CONFLICT (subscriber_id) 
+			DO UPDATE SET %s = balance_accounts.%s + $6, updated_at = NOW()
+		`, column, column)
+
+		// Args: 1:subID, 2:accID, 3:main, 4:bonus, 5:promo, 6:amount (for update)
+		_, err := tx.Exec(ctx, query, subscriberID, accountID, mainVal, bonusVal, promoVal, amount)
 		if err != nil {
 			return fmt.Errorf("failed to top up balance: %w", err)
 		}

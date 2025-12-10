@@ -161,11 +161,17 @@ func (s *OCSService) handleTopUp(c *gin.Context) {
 
 	err := s.balanceManager.TopUp(c.Request.Context(), req.SubscriberID, req.Amount, "main")
 	if err != nil {
+		fmt.Printf("TopUp failed: %v\n", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 
-	account, _ := s.balanceManager.GetBalance(c.Request.Context(), req.SubscriberID)
+	account, err := s.balanceManager.GetBalance(c.Request.Context(), req.SubscriberID)
+	if err != nil {
+		fmt.Printf("GetBalance failed after TopUp: %v\n", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to retrieve updated balance"})
+		return
+	}
 
 	c.JSON(http.StatusOK, TopUpResponse{
 		TransactionID: generateTransactionID(),
@@ -255,6 +261,16 @@ func (s *OCSService) handleCreateRatingRule(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusCreated, rule)
+}
+
+// handleListRatingRules lists all rating rules
+func (s *OCSService) handleListRatingRules(c *gin.Context) {
+	var rules []RatingRule
+	s.ratingEngine.rulesCache.Range(func(key, value interface{}) bool {
+		rules = append(rules, value.(RatingRule))
+		return true
+	})
+	c.JSON(http.StatusOK, gin.H{"rules": rules})
 }
 
 // handleCalculateRate calculates rate for given usage
@@ -389,6 +405,44 @@ func (s *OCSService) handlePredictDepletion(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, prediction)
+}
+
+// handleListSubscribers retrieval of all subscribers
+func (s *OCSService) handleListSubscribers(c *gin.Context) {
+	limit := 100 // Default limit, could be from query param
+	offset := 0
+
+	accounts, err := s.balanceManager.ListAccounts(c.Request.Context(), limit, offset)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"subscribers": accounts})
+}
+
+// handleAdminCharge handles manual debit requests from dashboard
+func (s *OCSService) handleAdminCharge(c *gin.Context) {
+	var req struct {
+		SubscriberID string          `json:"subscriber_id" binding:"required"`
+		Amount       decimal.Decimal `json:"amount" binding:"required"`
+		Reason       string          `json:"reason"`
+	}
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	if err := s.balanceManager.DeductBalance(c.Request.Context(), req.SubscriberID, req.Amount); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"message": "account debited successfully",
+	})
 }
 
 // Helper functions

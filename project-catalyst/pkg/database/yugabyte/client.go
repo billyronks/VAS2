@@ -179,7 +179,7 @@ func (c *Client) Query(ctx context.Context, tenantID string, tier TenantTier, qu
 	defer conn.Release()
 
 	// Set tenant ID in session for RLS
-	if _, err := conn.Exec(ctx, "SET app.current_tenant = $1", tenantID); err != nil {
+	if _, err := conn.Exec(ctx, "SELECT set_config('app.current_tenant', $1, false)", tenantID); err != nil {
 		return nil, fmt.Errorf("failed to set tenant context: %w", err)
 	}
 
@@ -199,7 +199,7 @@ func (c *Client) Exec(ctx context.Context, tenantID string, tier TenantTier, que
 	}
 	defer conn.Release()
 
-	if _, err := conn.Exec(ctx, "SET app.current_tenant = $1", tenantID); err != nil {
+	if _, err := conn.Exec(ctx, "SELECT set_config('app.current_tenant', $1, false)", tenantID); err != nil {
 		return fmt.Errorf("failed to set tenant context: %w", err)
 	}
 
@@ -221,7 +221,7 @@ func (c *Client) Transaction(ctx context.Context, tenantID string, tier TenantTi
 	defer conn.Release()
 
 	// Set tenant context
-	if _, err := conn.Exec(ctx, "SET app.current_tenant = $1", tenantID); err != nil {
+	if _, err := conn.Exec(ctx, "SELECT set_config('app.current_tenant', $1, false)", tenantID); err != nil {
 		return fmt.Errorf("failed to set tenant context: %w", err)
 	}
 
@@ -336,7 +336,7 @@ func (c *Client) FollowerRead(ctx context.Context, tenantID string, tier TenantT
 		return nil, fmt.Errorf("failed to enable follower reads: %w", err)
 	}
 
-	if _, err := conn.Exec(ctx, "SET app.current_tenant = $1", tenantID); err != nil {
+	if _, err := conn.Exec(ctx, "SELECT set_config('app.current_tenant', $1, false)", tenantID); err != nil {
 		return nil, fmt.Errorf("failed to set tenant context: %w", err)
 	}
 

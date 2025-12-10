@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"os/signal"
@@ -106,33 +107,44 @@ func (s *state) addWorkflow(id string, wf workflow) error {
 }
 
 func main() {
+	fmt.Println("Starting SDP Core...")
 	cfg, err := config.FromEnv("SDP_")
 	if err != nil {
-		panic(err)
+		fmt.Printf("Failed to load config: %v\n", err)
+		os.Exit(1)
 	}
+	fmt.Println("Config loaded successfully")
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
 	logger := logging.NewLogger(cfg.ServiceName)
+	logger.Info("initializing sdp core", "config", cfg)
 
 	secret := os.Getenv("SDP_JWT_SECRET")
+	if secret == "" {
+		logger.Warn("SDP_JWT_SECRET is empty, using default for dev")
+		secret = "default-secret-for-dev"
+	}
+
 	authValidator := auth.Validator{
 		Issuer:    cfg.JWTIssuer,
 		Audiences: cfg.AllowedAudiences,
 		Secret:    []byte(secret),
 	}
 
+	fmt.Println("Connecting to MongoDB...")
 	mongoClient, err := mongodb.NewClient(context.Background(), mongodb.Config{
 		URI:      cfg.DBaaSMongoDBURI,
 		Database: "sdp_core",
 	})
 	if err != nil {
 		logger.Error("failed to connect to mongodb", "error", err)
-		// Continue for now, or panic? Panic is probably safer for DB dependency
-		panic(err)
+		fmt.Printf("Failed to connect to MongoDB: %v\n", err)
+		os.Exit(1)
 	}
 	defer mongoClient.Close(context.Background())
+	fmt.Println("Connected to MongoDB")
 
 	state := newState(mongoClient)
 	producer := messaging.NewProducer(cfg.KafkaBrokers, "vas.orchestration", cfg.ServiceName)
@@ -146,7 +158,7 @@ func main() {
 	mux.Handle("/api/v1/tenants", authValidator.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
-			respondJSON(w, state.listTenants())
+			respondJSON(w, map[string]interface{}{"tenants": state.listTenants()})
 		case http.MethodPost:
 			var payload struct {
 				Name           string `json:"name"`
@@ -247,7 +259,9 @@ func main() {
 	})
 
 	tlsConfig := loadTLSConfig(cfg)
-	httpServer := server.NewHTTPServer(mux, addrFromPort(cfg.HTTPPort), &server.Config{TLSConfig: tlsConfig})
+	// Wrap mux with CORS middleware
+	handler := enableCORS(mux)
+	httpServer := server.NewHTTPServer(handler, addrFromPort(cfg.HTTPPort), &server.Config{TLSConfig: tlsConfig})
 
 	grpcServer, err := server.NewGRPCServer(addrFromPort(cfg.GRPCPort), tlsConfig)
 	if err != nil {

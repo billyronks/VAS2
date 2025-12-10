@@ -122,6 +122,64 @@ func (s *complianceState) listTemplates() []template {
 	return results
 }
 
+type Policy struct {
+	ID          string    `json:"id" bson:"_id"`
+	Name        string    `json:"name" bson:"name"`
+	Description string    `json:"description" bson:"description"`
+	Status      string    `json:"status" bson:"status"` // active, inactive
+	Rules       []string  `json:"rules" bson:"rules"`
+	CreatedAt   time.Time `json:"createdAt" bson:"created_at"`
+}
+
+func (s *complianceState) listPolicies() []Policy {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	coll := s.client.Collection("policies")
+	cursor, err := coll.Find(ctx, bson.M{})
+	if err != nil {
+		logging.NewLogger("compliance-service").Error("failed to list policies", "error", err)
+		return []Policy{}
+	}
+	defer cursor.Close(ctx)
+
+	var results []Policy
+	if err := cursor.All(ctx, &results); err != nil {
+		logging.NewLogger("compliance-service").Error("failed to decode policies", "error", err)
+		return []Policy{}
+	}
+	return results
+}
+
+func (s *complianceState) createPolicy(p Policy) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	coll := s.client.Collection("policies")
+	_, err := coll.InsertOne(ctx, p)
+	return err
+}
+
+func (s *complianceState) updatePolicy(id string, p Policy) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	coll := s.client.Collection("policies")
+	filter := bson.M{"_id": id}
+	update := bson.M{"$set": p}
+	_, err := coll.UpdateOne(ctx, filter, update)
+	return err
+}
+
+func (s *complianceState) deletePolicy(id string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	coll := s.client.Collection("policies")
+	_, err := coll.DeleteOne(ctx, bson.M{"_id": id})
+	return err
+}
+
 func main() {
 	cfg, err := config.FromEnv("COMPLIANCE_")
 	if err != nil {
@@ -184,8 +242,61 @@ func main() {
 		respondJSON(w, state.listTemplates())
 	})))
 
+	mux.Handle("/api/v1/policies", authValidator.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			respondJSON(w, state.listPolicies())
+		case http.MethodPost:
+			var p Policy
+			if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
+				http.Error(w, "invalid payload", http.StatusBadRequest)
+				return
+			}
+			if p.ID == "" {
+				p.ID = strconv.FormatInt(time.Now().UnixNano(), 10)
+			}
+			p.CreatedAt = time.Now().UTC()
+			if err := state.createPolicy(p); err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			respondWithStatus(w, p, http.StatusCreated)
+		default:
+			http.NotFound(w, r)
+		}
+	})))
+
+	mux.Handle("/api/v1/policies/", authValidator.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := r.URL.Path[len("/api/v1/policies/"):]
+		switch r.Method {
+		case http.MethodPut:
+			var p Policy
+			if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
+				http.Error(w, "invalid payload", http.StatusBadRequest)
+				return
+			}
+			if err := state.updatePolicy(id, p); err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			respondJSON(w, map[string]bool{"success": true})
+		case http.MethodDelete:
+			if err := state.deletePolicy(id); err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			respondJSON(w, map[string]bool{"success": true})
+		default:
+			http.NotFound(w, r)
+		}
+	})))
+
 	tlsConfig := loadTLSConfig(cfg)
-	httpServer := server.NewHTTPServer(mux, addrFromPort(cfg.HTTPPort), &server.Config{TLSConfig: tlsConfig})
+	
+	// Apply CORS
+	handler := enableCORS(mux)
+
+	httpServer := server.NewHTTPServer(handler, addrFromPort(cfg.HTTPPort), &server.Config{TLSConfig: tlsConfig})
 	grpcServer, err := server.NewGRPCServer(addrFromPort(cfg.GRPCPort), tlsConfig)
 	if err != nil {
 		logger.Error("grpc", "error", err)
@@ -276,9 +387,13 @@ func (a *auditService) SearchAudits(ctx context.Context, payload *structpb.Struc
 	return structpb.NewStruct(map[string]interface{}{"audits": data})
 }
 
+type AuditService interface {
+	SearchAudits(context.Context, *structpb.Struct) (*structpb.Struct, error)
+}
+
 var auditServiceDesc = grpc.ServiceDesc{
 	ServiceName: "vas.compliance.v1.AuditService",
-	HandlerType: nil,
+	HandlerType: (*AuditService)(nil),
 	Methods: []grpc.MethodDesc{
 		{
 			MethodName: "SearchAudits",
@@ -288,14 +403,16 @@ var auditServiceDesc = grpc.ServiceDesc{
 					return nil, err
 				}
 				if interceptor == nil {
-					return srv.(*auditService).SearchAudits(ctx, in)
+					return srv.(AuditService).SearchAudits(ctx, in)
 				}
 				info := &grpc.UnaryServerInfo{Server: srv, FullMethod: "/vas.compliance.v1.AuditService/SearchAudits"}
 				handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-					return srv.(*auditService).SearchAudits(ctx, req.(*structpb.Struct))
+					return srv.(AuditService).SearchAudits(ctx, req.(*structpb.Struct))
 				}
 				return interceptor(ctx, in, info, handler)
 			},
 		},
 	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "compliance_service.proto",
 }

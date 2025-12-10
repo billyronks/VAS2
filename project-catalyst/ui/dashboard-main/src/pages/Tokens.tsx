@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import './Tokens.css';
+import { SDP_API_URL } from '../config';
 
 export default function TokensPage() {
     const [tenantId, setTenantId] = useState('');
@@ -16,7 +17,7 @@ export default function TokensPage() {
         setCopied(false);
 
         try {
-            const response = await fetch('http://localhost:8090/api/v1/tokens', {
+            const response = await fetch(`${SDP_API_URL}/api/v1/tokens`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({

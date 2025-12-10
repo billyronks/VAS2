@@ -1,0 +1,6 @@
+{
+    "SubscriberID": "sub_001",
+    "AccountID": "acc_001",
+    "ServiceType": "data",
+    "RequestedQuota": 500
+}

@@ -12,6 +12,8 @@ import (
 	"os/signal"
 	"strconv"
 	"sync"
+	"sync/atomic"
+	"strings"
 	"syscall"
 	"time"
 
@@ -49,11 +51,31 @@ type messageRequest struct {
 }
 
 type umhState struct {
-	client *mongodb.Client
+	client           *mongodb.Client
+	messagingCounter uint64
+	voiceCounter     uint64
+	messagingTPS     uint64
+	voiceCPS         uint64
 }
 
 func newUMHState(client *mongodb.Client) *umhState {
-	return &umhState{client: client}
+	s := &umhState{client: client}
+	go s.startStatsWorker()
+	return s
+}
+
+func (s *umhState) startStatsWorker() {
+	ticker := time.NewTicker(1 * time.Second)
+	defer ticker.Stop()
+	for range ticker.C {
+		// Snapshot current counters and reset them
+		msgs := atomic.SwapUint64(&s.messagingCounter, 0)
+		voices := atomic.SwapUint64(&s.voiceCounter, 0)
+
+		// Store as the "last second" rate
+		atomic.StoreUint64(&s.messagingTPS, msgs)
+		atomic.StoreUint64(&s.voiceCPS, voices)
+	}
 }
 
 func (s *umhState) listRoutes() []routePolicy {
@@ -96,6 +118,12 @@ func (s *umhState) addMessage(msg messageRequest) {
 	_, err := coll.InsertOne(ctx, msg)
 	if err != nil {
 		logging.NewLogger("umh-core").Error("failed to add message", "error", err)
+	}
+
+	// Update stats
+	atomic.AddUint64(&s.messagingCounter, 1)
+	if strings.EqualFold(msg.Channel, "voice") {
+		atomic.AddUint64(&s.voiceCounter, 1)
 	}
 }
 
@@ -188,8 +216,18 @@ func main() {
 	})
 	mux.Handle("/api/v1/messages", conditionalAuth(disableAuth, authValidator, messagesHandler))
 
+	mux.HandleFunc("/api/v1/stats", func(w http.ResponseWriter, r *http.Request) {
+		stats := map[string]uint64{
+			"messaging_tps": atomic.LoadUint64(&state.messagingTPS),
+			"voice_cps":     atomic.LoadUint64(&state.voiceCPS),
+		}
+		respondJSON(w, stats)
+	})
+
 	tlsConfig := loadTLSConfig(cfg)
-	httpServer := server.NewHTTPServer(mux, addrFromPort(cfg.HTTPPort), &server.Config{TLSConfig: tlsConfig})
+	// Wrap mux with CORS middleware
+	handler := enableCORS(mux)
+	httpServer := server.NewHTTPServer(handler, addrFromPort(cfg.HTTPPort), &server.Config{TLSConfig: tlsConfig})
 	grpcServer, err := server.NewGRPCServer(addrFromPort(cfg.GRPCPort), tlsConfig)
 	if err != nil {
 		logger.Error("grpc init", "error", err)

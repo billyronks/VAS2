@@ -84,6 +84,29 @@ func main() {
 	})
 
 	mux.HandleFunc("/api/v1/messages", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			// List messages from Redis
+			ctx := r.Context()
+			messages, err := redisClient.LRange(ctx, "messages:history", 0, 99).Result()
+			if err != nil {
+				logger.Error("failed to list messages", "error", err)
+				http.Error(w, "Failed to list messages", http.StatusInternalServerError)
+				return
+			}
+
+			var history []map[string]string
+			for _, msg := range messages {
+				var m map[string]string
+				if err := json.Unmarshal([]byte(msg), &m); err == nil {
+					history = append(history, m)
+				}
+			}
+
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(map[string]interface{}{"messages": history})
+			return
+		}
+
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
@@ -105,13 +128,28 @@ func main() {
 			return
 		}
 
+		// Store in Redis History
+		msgData := map[string]string{
+			"to":        req.To,
+			"text":      req.Text,
+			"status":    "sent",
+			"timestamp": time.Now().Format(time.RFC3339),
+			"id":        resp.MessageID,
+		}
+		if data, err := json.Marshal(msgData); err == nil {
+			redisClient.LPush(context.Background(), "messages:history", data)
+		}
+
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(resp); err != nil {
 			logger.Error("failed to encode response", "error", err)
 		}
 	})
 
-	srv := server.NewHTTPServer(mux, ":8085", &server.Config{
+	// Apply CORS
+	handler := enableCORS(mux)
+
+	srv := server.NewHTTPServer(handler, ":8085", &server.Config{
 		ReadHeaderTimeout: 5 * time.Second,
 	})
 

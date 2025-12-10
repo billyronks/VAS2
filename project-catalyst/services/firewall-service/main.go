@@ -136,6 +136,16 @@ func (s *firewallState) filterIncidents(ctx context.Context, query url.Values) (
 	return incidents, nil
 }
 
+func (s *firewallState) countActiveIncidents(ctx context.Context) (int64, error) {
+	coll := s.client.Collection("incidents")
+	// Use CountDocuments instead of Find for efficiency
+	count, err := coll.CountDocuments(ctx, bson.M{"status": "open"})
+	if err != nil {
+		return 0, err
+	}
+	return count, nil
+}
+
 func main() {
 	healthCheck := flag.Bool("health-check", false, "Run health check")
 	flag.Parse()
@@ -264,6 +274,16 @@ func main() {
 		respondJSON(w, incidents)
 	})))
 
+	mux.HandleFunc("/api/v1/stats", func(w http.ResponseWriter, r *http.Request) {
+		count, err := state.countActiveIncidents(r.Context())
+		if err != nil {
+			logger.Error("failed to count active incidents", "error", err)
+			http.Error(w, "internal server error", http.StatusInternalServerError)
+			return
+		}
+		respondJSON(w, map[string]int64{"active_alerts": count})
+	})
+
 	mux.Handle("/api/v1/check", authValidator.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.NotFound(w, r)
@@ -307,7 +327,11 @@ func main() {
 	}
 
 	grpcSvc := &policyService{state: state, producer: producer, engine: fwEngine}
-	grpcServer.Server.RegisterService(&policyServiceDesc, grpcSvc)
+	if grpcServer != nil && grpcServer.Server != nil {
+		grpcServer.Server.RegisterService(&policyServiceDesc, grpcSvc)
+	} else {
+		logger.Warn("grpc server not initialized, skipping service registration")
+	}
 	metrics := observability.NewMetricsServer()
 
 	var wg sync.WaitGroup
@@ -367,6 +391,12 @@ func generateID() string {
 	buf := make([]byte, 8)
 	_, _ = rand.Read(buf)
 	return hex.EncodeToString(buf)
+}
+
+type PolicyServiceServer interface {
+	ListPolicies(context.Context, *structpb.Struct) (*structpb.Struct, error)
+	UpsertPolicy(context.Context, *structpb.Struct) (*structpb.Struct, error)
+	CheckMessage(context.Context, *structpb.Struct) (*structpb.Struct, error)
 }
 
 type policyService struct {
@@ -459,7 +489,7 @@ func mustJSON(v interface{}) []byte {
 
 var policyServiceDesc = grpc.ServiceDesc{
 	ServiceName: "vas.firewall.v1.PolicyService",
-	HandlerType: nil,
+	HandlerType: (*PolicyServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
 			MethodName: "ListPolicies",
