@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import StatCard from '../components/StatCard';
 import TrafficTable from '../components/TrafficTable';
 import ServiceHealthWidget from '../components/ServiceHealthWidget';
-import OverviewChart from '../components/OverviewChart';
+import LiveTrafficChart from '../components/LiveTrafficChart';
+// import OverviewChart from '../components/OverviewChart'; // Replaced by Live Chart
 import { SDP_API_URL, UMH_API_URL, FIREWALL_API_URL } from '../config';
 
 const initialStats = [
@@ -89,7 +90,9 @@ const DashboardPage = () => {
         ))}
       </div>
 
-      <OverviewChart />
+      <LiveTrafficChart />
+
+
 
       <h3 className="section-title">Real-time Traffic</h3>
       <TrafficTable />

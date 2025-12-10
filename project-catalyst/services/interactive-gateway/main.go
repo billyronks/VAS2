@@ -157,6 +157,13 @@ func main() {
 		respondJSON(w, state.listSessions())
 	})))
 
+    // Start WebSocket Hub
+    go hub.run()
+    go broadcastStats(state)
+
+    // WebSocket Endpoint
+    mux.HandleFunc("/ws/stats", handleStatsWebSocket)
+
     // Stats Endpoint (No Auth for Dashboard consistency/simplicity in this demo)
     mux.HandleFunc("/api/v1/stats", func(w http.ResponseWriter, r *http.Request) {
         if r.Method != http.MethodGet {

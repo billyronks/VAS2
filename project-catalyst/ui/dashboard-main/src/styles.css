@@ -429,3 +429,39 @@ button.secondary:hover {
   backdrop-filter: blur(12px);
   /* Enhance readability on scroll */
 }
+
+/* NOC Mode (Command Center) */
+body.noc-mode {
+  --text-main: #00ff00;
+  /* Retro Terminal Green */
+  --text-muted: #2d8f2d;
+  --bg-app: #000000;
+  --bg-surface: #0a0a0a;
+  --border-color: #004400;
+  --glass-border: 1px solid var(--border-color);
+  font-family: 'JetBrains Mono', 'Fira Code', monospace;
+}
+
+body.noc-mode .sidebar,
+body.noc-mode .content,
+body.noc-mode .card,
+body.noc-mode .table td,
+body.noc-mode .table th {
+  padding: 0.5rem !important;
+  font-size: 0.8rem;
+}
+
+body.noc-mode .cards {
+  gap: 0.5rem;
+}
+
+body.noc-mode .card p {
+  font-size: 1.5rem;
+}
+
+body.noc-mode .status-pill {
+  padding: 0 0.5rem;
+  font-size: 0.7rem;
+  border: 1px solid currentColor;
+  background: transparent;
+}

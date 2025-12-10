@@ -32,6 +32,21 @@ export default function Sidebar() {
             </nav>
 
             <div style={{ marginTop: 'auto', borderTop: 'var(--glass-border)', paddingTop: '1rem' }}>
+                {/* NOC Toggle */}
+                <div style={{ padding: '0 0.5rem 1rem 0.5rem' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', cursor: 'pointer', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                        <input
+                            type="checkbox"
+                            style={{ width: 'auto', marginRight: '0.5rem' }}
+                            onChange={(e) => {
+                                if (e.target.checked) document.body.classList.add('noc-mode');
+                                else document.body.classList.remove('noc-mode');
+                            }}
+                        />
+                        NOC Mode
+                    </label>
+                </div>
+
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', padding: '0.5rem', borderRadius: 'var(--radius-md)', background: 'rgba(255,255,255,0.03)' }}>
                     <div style={{ width: '32px', height: '32px', borderRadius: '50%', background: 'linear-gradient(135deg, #3b82f6, #8b5cf6)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold' }}>
                         JS
