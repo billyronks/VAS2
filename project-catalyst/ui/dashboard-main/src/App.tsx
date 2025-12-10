@@ -1,4 +1,5 @@
 import { Link, Route, Routes } from 'react-router-dom';
+import Sidebar from './components/Sidebar';
 import DashboardPage from './pages/Dashboard';
 import TenantsPage from './pages/Tenants';
 import SecurityPage from './pages/Security';
@@ -17,26 +18,7 @@ import InteractivePage from './pages/Interactive';
 const App = () => {
   return (
     <div className="main-layout">
-      <aside className="sidebar">
-        <h1>Catalyst Control Center</h1>
-        <nav>
-          <ul>
-            <li><Link to="/">Overview</Link></li>
-            <li><Link to="/tenants">Tenants</Link></li>
-            <li><Link to="/subscribers">Subscribers</Link></li>
-            <li><Link to="/compliance">Compliance</Link></li>
-            <li><Link to="/messaging">Messaging</Link></li>
-            <li><Link to="/pricing">Pricing</Link></li>
-            <li><Link to="/security">Security</Link></li>
-            <li><Link to="/firewall">Firewall Rules</Link></li>
-            <li><Link to="/logs">Traffic Logs</Link></li>
-            <li><Link to="/routes">Routes</Link></li>
-            <li><Link to="/metrics">Metrics</Link></li>
-            <li><Link to="/tokens">Tokens</Link></li>
-            <li><Link to="/interactive">Interactive</Link></li>
-          </ul>
-        </nav>
-      </aside>
+      <Sidebar />
       <main className="content">
         <Routes>
           <Route path="/" element={<DashboardPage />} />

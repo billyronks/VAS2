@@ -72,36 +72,36 @@ export default function InteractivePage() {
             <h1>Interactive Gateway</h1>
 
             {/* Stats Cards */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginBottom: '20px' }}>
+            <div className="cards">
                 <div className="card">
                     <h3>Total Flows</h3>
-                    <p style={{ fontSize: '24px', fontWeight: 'bold' }}>{stats?.flows_count ?? 0}</p>
+                    <p>{stats?.flows_count ?? 0}</p>
                 </div>
                 <div className="card">
                     <h3>Active Sessions</h3>
-                    <p style={{ fontSize: '24px', fontWeight: 'bold' }}>{stats?.active_sessions ?? 0}</p>
+                    <p>{stats?.active_sessions ?? 0}</p>
                 </div>
             </div>
 
             {/* Main Content */}
             <div className="card">
-                <div style={{ borderBottom: '1px solid #ddd', marginBottom: '15px', display: 'flex', gap: '20px' }}>
-                    <h3
-                        style={{ cursor: 'pointer', borderBottom: activeTab === 'flows' ? '2px solid #2196f3' : 'none', paddingBottom: '10px' }}
+                <div className="tabs">
+                    <div
+                        className={`tab ${activeTab === 'flows' ? 'active' : ''}`}
                         onClick={() => setActiveTab('flows')}
                     >
                         Flows
-                    </h3>
-                    <h3
-                        style={{ cursor: 'pointer', borderBottom: activeTab === 'sessions' ? '2px solid #2196f3' : 'none', paddingBottom: '10px' }}
+                    </div>
+                    <div
+                        className={`tab ${activeTab === 'sessions' ? 'active' : ''}`}
                         onClick={() => setActiveTab('sessions')}
                     >
                         Sessions
-                    </h3>
+                    </div>
                 </div>
 
-                {loading && (flows.length === 0 && sessions.length === 0) ? <p>Loading...</p> : (
-                    <table className="table" style={{ width: '100%', textAlign: 'left' }}>
+                {loading && (flows.length === 0 && sessions.length === 0) ? <p style={{ color: 'var(--text-muted)' }}>Loading...</p> : (
+                    <table className="table">
                         <thead>
                             {activeTab === 'flows' ? (
                                 <tr>
@@ -123,7 +123,7 @@ export default function InteractivePage() {
                         </thead>
                         <tbody>
                             {activeTab === 'flows' ? flows.map(f => (
-                                <tr key={f.id} style={{ borderBottom: '1px solid #eee' }}>
+                                <tr key={f.id}>
                                     <td>{f.id.substring(0, 8)}...</td>
                                     <td>{f.name}</td>
                                     <td>{f.type}</td>
@@ -131,20 +131,20 @@ export default function InteractivePage() {
                                     <td>{new Date(f.updatedAt).toLocaleString()}</td>
                                 </tr>
                             )) : sessions.map(s => (
-                                <tr key={s.id} style={{ borderBottom: '1px solid #eee' }}>
+                                <tr key={s.id}>
                                     <td>{s.id.substring(0, 8)}...</td>
                                     <td>{s.flowId}</td>
                                     <td>{s.channel}</td>
                                     <td>
-                                        <span style={{ padding: '4px 8px', borderRadius: '4px', backgroundColor: '#e3f2fd', color: '#1565c0' }}>
+                                        <span className={`status-pill ${s.status === 'active' ? 'status-success' : 'status-warning'}`}>
                                             {s.status}
                                         </span>
                                     </td>
                                     <td>{new Date(s.startedAt).toLocaleString()}</td>
                                 </tr>
                             ))}
-                            {activeTab === 'flows' && flows.length === 0 && <tr><td colSpan={5}>No flows found</td></tr>}
-                            {activeTab === 'sessions' && sessions.length === 0 && <tr><td colSpan={5}>No active sessions</td></tr>}
+                            {activeTab === 'flows' && flows.length === 0 && <tr><td colSpan={5} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No flows found</td></tr>}
+                            {activeTab === 'sessions' && sessions.length === 0 && <tr><td colSpan={5} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No active sessions</td></tr>}
                         </tbody>
                     </table>
                 )}

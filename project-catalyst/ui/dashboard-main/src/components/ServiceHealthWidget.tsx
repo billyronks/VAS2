@@ -57,30 +57,31 @@ const ServiceHealthWidget = () => {
     return (
         <div className="card" style={{ marginBottom: '20px' }}>
             <h3>Service Health</h3>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '15px' }}>
-                {statuses.map((s) => (
-                    <div key={s.name} style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '10px',
-                        padding: '10px',
-                        backgroundColor: '#f8f9fa',
-                        borderRadius: '6px'
-                    }}>
-                        <div style={{
-                            width: '12px',
-                            height: '12px',
-                            borderRadius: '50%',
-                            backgroundColor: s.status === 'up' ? '#4caf50' : s.status === 'down' ? '#f44336' : '#ff9800'
-                        }} />
-                        <div>
-                            <div style={{ fontWeight: 500 }}>{s.name}</div>
-                            <div style={{ fontSize: '0.8em', color: '#666' }}>
-                                {s.status === 'up' ? 'Operational' : s.status === 'down' ? 'Outage' : 'Checking...'}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem' }}>
+                {statuses.map((s) => {
+                    let statusClass = 'status-warning';
+                    let statusText = 'Checking...';
+                    if (s.status === 'up') { statusClass = 'status-success'; statusText = 'Operational'; }
+                    if (s.status === 'down') { statusClass = 'status-error'; statusText = 'Outage'; }
+
+                    return (
+                        <div key={s.name} style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '12px',
+                            padding: '12px',
+                            background: 'rgba(0, 0, 0, 0.3)', // Dark background for contrast
+                            borderRadius: 'var(--radius-md)',
+                            border: 'var(--glass-border)'
+                        }}>
+                            <div className={`status-pill ${statusClass}`} style={{ width: '10px', height: '10px', padding: 0, borderRadius: '50%' }} />
+                            <div>
+                                <div style={{ fontWeight: 600, fontSize: '0.95rem' }}>{s.name}</div>
+                                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{statusText}</div>
                             </div>
                         </div>
-                    </div>
-                ))}
+                    );
+                })}
             </div>
         </div>
     );

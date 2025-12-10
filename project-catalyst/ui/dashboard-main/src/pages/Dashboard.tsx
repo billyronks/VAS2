@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import StatCard from '../components/StatCard';
 import TrafficTable from '../components/TrafficTable';
 import ServiceHealthWidget from '../components/ServiceHealthWidget';
+import OverviewChart from '../components/OverviewChart';
 import { SDP_API_URL, UMH_API_URL, FIREWALL_API_URL } from '../config';
 
 const initialStats = [
@@ -69,8 +70,16 @@ const DashboardPage = () => {
 
   return (
     <div>
-      <h2>Platform Health</h2>
-      <p>Unified observability across messaging, voice, and compliance workloads.</p>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
+        <div>
+          <h2 style={{ marginBottom: '0.5rem' }}>Platform Health</h2>
+          <p style={{ margin: 0, color: 'var(--text-muted)' }}>Unified observability across messaging, voice, and compliance workloads.</p>
+        </div>
+        <div style={{ display: 'flex', gap: '1rem' }}>
+          <button className="secondary">Export Report</button>
+          <button>Add Widget</button>
+        </div>
+      </div>
 
       <ServiceHealthWidget />
 
@@ -79,6 +88,8 @@ const DashboardPage = () => {
           <StatCard key={stat.title} {...stat} />
         ))}
       </div>
+
+      <OverviewChart />
 
       <h3 className="section-title">Real-time Traffic</h3>
       <TrafficTable />
