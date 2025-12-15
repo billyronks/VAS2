@@ -1,0 +1,86 @@
+--progress is a global compose flag, better use `docker compose --progress xx build ...
+time="2025-12-15T10:48:02+01:00" level=warning msg="/home/solaro/project-catalyst/docker-compose.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+ Image project-catalyst-messaging-hub Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 579B done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from Dockerfile
+#2 transferring dockerfile: 1.24kB done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/golang:1.24-alpine
+#3 ...
+
+#4 [internal] load metadata for gcr.io/distroless/static-debian12:nonroot
+#4 DONE 1.0s
+
+#3 [internal] load metadata for docker.io/library/golang:1.24-alpine
+#3 DONE 1.2s
+
+#5 [internal] load .dockerignore
+#5 transferring context: 2B done
+#5 DONE 0.0s
+
+#6 [stage-1 1/4] FROM gcr.io/distroless/static-debian12:nonroot@sha256:2b7c93f6d6648c11f0e80a48558c8f77885eb0445213b8e69a6a0d7c89fc6ae4
+#6 resolve gcr.io/distroless/static-debian12:nonroot@sha256:2b7c93f6d6648c11f0e80a48558c8f77885eb0445213b8e69a6a0d7c89fc6ae4 0.0s done
+#6 DONE 0.0s
+
+#7 [builder 1/7] FROM docker.io/library/golang:1.24-alpine@sha256:06545cc1ff10ddf04aebe20db1352ec7c96d1e43135767931c473557d0378202
+#7 resolve docker.io/library/golang:1.24-alpine@sha256:06545cc1ff10ddf04aebe20db1352ec7c96d1e43135767931c473557d0378202 0.0s done
+#7 DONE 0.0s
+
+#8 [internal] load build context
+#8 transferring context: 18.95kB 0.0s done
+#8 DONE 0.0s
+
+#9 [builder 2/7] RUN apk add --no-cache git ca-certificates tzdata
+#9 CACHED
+
+#10 [builder 3/7] WORKDIR /build
+#10 CACHED
+
+#11 [builder 4/7] COPY go.work* ./
+#11 CACHED
+
+#12 [builder 5/7] COPY . .
+#12 DONE 0.7s
+
+#13 [builder 6/7] RUN go mod download
+#13 DONE 37.2s
+
+#14 [builder 7/7] RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64   go build -a -installsuffix cgo   -ldflags="-w -s -X main.Version=dev -X main.Commit=unknown -X main.BuildTime=unknown"   -o /out/messaging-hub   ./services/messaging-hub
+#14 14.47 # github.com/catalyst/vas/services/messaging-hub
+#14 14.47 services/messaging-hub/main.go:101:33: redisClient.LRange undefined (type *dragonfly.Client has no field or method LRange)
+#14 14.47 services/messaging-hub/main.go:198:22: resp.MessageID undefined (type *whatsapp.SendMessageResponse has no field or method MessageID)
+#14 14.47 services/messaging-hub/main.go:201:16: redisClient.LPush undefined (type *dragonfly.Client has no field or method LPush)
+#14 ERROR: process "/bin/sh -c CGO_ENABLED=0 GOOS=linux GOARCH=amd64   go build -a -installsuffix cgo   -ldflags=\"-w -s -X main.Version=${VERSION} -X main.Commit=${COMMIT} -X main.BuildTime=${BUILD_TIME}\"   -o /out/messaging-hub   ./services/messaging-hub" did not complete successfully: exit code: 1
+------
+ > [builder 7/7] RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64   go build -a -installsuffix cgo   -ldflags="-w -s -X main.Version=dev -X main.Commit=unknown -X main.BuildTime=unknown"   -o /out/messaging-hub   ./services/messaging-hub:
+14.47 # github.com/catalyst/vas/services/messaging-hub
+14.47 services/messaging-hub/main.go:101:33: redisClient.LRange undefined (type *dragonfly.Client has no field or method LRange)
+14.47 services/messaging-hub/main.go:198:22: resp.MessageID undefined (type *whatsapp.SendMessageResponse has no field or method MessageID)
+14.47 services/messaging-hub/main.go:201:16: redisClient.LPush undefined (type *dragonfly.Client has no field or method LPush)
+------
+Dockerfile:23
+
+--------------------
+
+  22 |     
+
+  23 | >>> RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+
+  24 | >>>   go build -a -installsuffix cgo \
+
+  25 | >>>   -ldflags="-w -s -X main.Version=${VERSION} -X main.Commit=${COMMIT} -X main.BuildTime=${BUILD_TIME}" \
+
+  26 | >>>   -o /out/messaging-hub \
+
+  27 | >>>   ./services/messaging-hub
+
+  28 |     
+
+--------------------
+
+failed to solve: process "/bin/sh -c CGO_ENABLED=0 GOOS=linux GOARCH=amd64   go build -a -installsuffix cgo   -ldflags=\"-w -s -X main.Version=${VERSION} -X main.Commit=${COMMIT} -X main.BuildTime=${BUILD_TIME}\"   -o /out/messaging-hub   ./services/messaging-hub" did not complete successfully: exit code: 1
+

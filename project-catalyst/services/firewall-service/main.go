@@ -13,7 +13,6 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
-	"strconv"
 	"sync"
 	"syscall"
 	"time"
@@ -233,7 +232,10 @@ func main() {
 	fwEngine := engine.NewFirewallEngine(geoFilter, contentFilter, fraudFilter)
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
+		logger.Info("health check hit")
+		w.WriteHeader(http.StatusOK)
+	})
 
 	mux.Handle("/api/v1/policies", authValidator.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
@@ -319,7 +321,11 @@ func main() {
 	})))
 
 	tlsConfig := loadTLSConfig(cfg)
-	httpServer := server.NewHTTPServer(mux, addrFromPort(cfg.HTTPPort), &server.Config{TLSConfig: tlsConfig})
+	
+	// Apply CORS
+	handler := enableCORS(mux)
+	
+	httpServer := server.NewHTTPServer(handler, addrFromPort(cfg.HTTPPort), &server.Config{TLSConfig: tlsConfig})
 	grpcServer, err := server.NewGRPCServer(addrFromPort(cfg.GRPCPort), tlsConfig)
 	if err != nil {
 		logger.Error("grpc", "error", err)
@@ -375,7 +381,7 @@ func loadTLSConfig(cfg config.ServiceConfig) *tls.Config {
 	return &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13}
 }
 
-func addrFromPort(port int) string { return ":" + strconv.Itoa(port) }
+func addrFromPort(port int) string { return fmt.Sprintf("0.0.0.0:%d", port) }
 
 func respondJSON(w http.ResponseWriter, payload interface{}) {
 	respondWithStatus(w, payload, http.StatusOK)
@@ -543,4 +549,19 @@ var policyServiceDesc = grpc.ServiceDesc{
 			},
 		},
 	},
+}
+
+func enableCORS(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS, PUT, DELETE")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With")
+
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+
+		next.ServeHTTP(w, r)
+	})
 }

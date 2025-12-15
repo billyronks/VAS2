@@ -21,7 +21,12 @@ const FirewallRules = () => {
 
   const fetchPolicies = () => {
     setLoading(true);
-    fetch(`${FIREWALL_API_URL}/api/v1/policies`)
+    const token = localStorage.getItem('token');
+    fetch(`${FIREWALL_API_URL}/api/v1/policies`, {
+      headers: {
+        'Authorization': `Bearer ${token}`
+      }
+    })
       .then(async (res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
@@ -66,9 +71,13 @@ const FirewallRules = () => {
         enabled: true
       };
 
+      const token = localStorage.getItem('token');
       const res = await fetch(`${FIREWALL_API_URL}/api/v1/policies`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
         body: JSON.stringify(payload)
       });
 

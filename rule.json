@@ -1,0 +1,7 @@
+{
+    "service_type": "sms",
+    "pricing_model": "flat",
+    "base_rate": 4.00,
+    "currency": "NGN",
+    "priority": 10
+}
