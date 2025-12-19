@@ -49,8 +49,36 @@ type state struct {
 	client *mongodb.Client
 }
 
+type Service struct {
+	ServiceCode string `json:"serviceCode" bson:"service_code"`
+	Name        string `json:"name" bson:"name"`
+	Description string `json:"description" bson:"description"`
+	Status      string `json:"status" bson:"status"`
+	Provider    string `json:"provider" bson:"provider"`
+}
+
 func newState(client *mongodb.Client) *state {
 	return &state{client: client}
+}
+
+func (s *state) listServices() []Service {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	coll := s.client.Collection("services")
+	cursor, err := coll.Find(ctx, bson.M{})
+	if err != nil {
+		logging.NewLogger("sdp-core").Error("failed to list services", "error", err)
+		return []Service{}
+	}
+	defer cursor.Close(ctx)
+
+	var services []Service
+	if err := cursor.All(ctx, &services); err != nil {
+		logging.NewLogger("sdp-core").Error("failed to decode services", "error", err)
+		return []Service{}
+	}
+	return services
 }
 
 func (s *state) listTenants() []tenant {
@@ -215,6 +243,14 @@ func main() {
 
 	mux.Handle("/api/v1/tenants/", authValidator.Middleware(workflowsHandler))
 
+	mux.Handle("/api/v1/services", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.NotFound(w, r)
+			return
+		}
+		respondJSON(w, map[string]interface{}{"services": state.listServices()})
+	}))
+
 	// Token Generation Endpoint (Unauthenticated for Dev/Dashboard usage)
 	mux.HandleFunc("/api/v1/tokens", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -255,7 +291,25 @@ func main() {
 			return
 		}
 		
-		respondJSON(w, map[string]string{"token": signedToken})
+		// Determine if running in production (HTTPS required for Secure flag)
+		isProduction := os.Getenv("NODE_ENV") == "production"
+		
+		// Set HTTP-only cookie (secure authentication)
+		http.SetCookie(w, &http.Cookie{
+			Name:     "auth_token",
+			Value:    signedToken,
+			Path:     "/",
+			MaxAge:   86400, // 24 hours
+			HttpOnly: true,  // Not accessible via JavaScript (XSS protection)
+			Secure:   isProduction, // HTTPS only in production
+			SameSite: http.SameSiteStrictMode, // CSRF protection
+		})
+		
+		// Return success message (no token in response body)
+		respondJSON(w, map[string]string{
+			"message": "Authentication successful",
+			"tenantId": payload.TenantID,
+		})
 	})
 
 	tlsConfig := loadTLSConfig(cfg)

@@ -51,4 +51,6 @@ secret.json
 # Build Artifacts
 *.tar.gz
 *.zip
-*.rar
+
+# Local Binaries
+catalyst-deploy
