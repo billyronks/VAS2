@@ -329,137 +329,138 @@ func main() {
 			return
 		}
 
-		var requestPayload struct {
-			To   string `json:"to"`
-			Text string `json:"text"`
+		// Unified Request Payload
+		var req struct {
+			Sender      string      `json:"sender"` // Sender ID override
+			To          []string    `json:"to"`     // Array of recipients
+			Text        string      `json:"text"`
+			MessageType MessageType `json:"messageType"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&requestPayload); err != nil {
-			http.Error(w, "Invalid requestPayloaduest body", http.StatusBadRequest)
+		
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "Invalid request body", http.StatusBadRequest)
 			return
 		}
 
-		// 1. FIREWALL CHECK
+		// Validation
+		if len(req.To) == 0 {
+			http.Error(w, "Recipients list (to) is empty", http.StatusBadRequest)
+			return
+		}
+		if req.MessageType == "" {
+			req.MessageType = MessageTypeTransactional
+		}
+		if req.Sender == "" {
+			req.Sender = "Catalyst" // Default
+		}
+
+		// Process Results
+		results := []map[string]interface{}{}
+		
+		// Common Config
 		fwURL := os.Getenv("FIREWALL_API_URL")
 		if fwURL == "" { fwURL = "http://firewall-service:8082" }
-		
-		fwPayload := map[string]interface{}{
-			"id": "msg-" + time.Now().Format("20060102150405"),
-			"sender": tenantID, // Use TenantID as sender identity for Firewall
-			"recipient": requestPayload.To,
-			"content": requestPayload.Text,
-			"protocol": "whatsapp",
-		}
-		if fwBody, err := json.Marshal(fwPayload); err == nil {
-			fwResp, err := http.Post(fwURL+"/api/v1/check", "application/json", bytes.NewBuffer(fwBody))
-			if err == nil {
-				defer fwResp.Body.Close()
-				var fwRes struct { Verdict string `json:"verdict"` }
-				if json.NewDecoder(fwResp.Body).Decode(&fwRes) == nil && fwRes.Verdict == "block" {
-					logger.Warn("message blocked by firewall", "to", requestPayload.To, "content", requestPayload.Text, "tenant_id", tenantID)
-					http.Error(w, "Message blocked by security policy", http.StatusForbidden)
-					return
-				}
-			} else {
-				logger.Error("failed to call firewall", "error", err)
-			}
-		}
-
-		// 2. OCS CHARGING
 		ocsURL := os.Getenv("OCS_API_URL")
 		if ocsURL == "" { ocsURL = "http://ocs:8086" }
-		
-		chargePayload := map[string]interface{}{
-			"subscriber_id": tenantID, // Charge the Tenant!
-			"amount": 4.00, // Fixed 4.00 NGN per SMS
-			"currency": "NGN",
-			"service_type": "sms", 
-		}
-		if chargeBody, err := json.Marshal(chargePayload); err == nil {
-			chargeResp, err := http.Post(ocsURL+"/api/v1/ocs/charge", "application/json", bytes.NewBuffer(chargeBody))
-			if err != nil || chargeResp.StatusCode != http.StatusOK {
-				logger.Error("payment failed", "error", err, "status", chargeResp.StatusCode)
-				http.Error(w, "Payment Required (Insufficient Funds)", http.StatusPaymentRequired)
-				return
-			}
-			chargeResp.Body.Close()
-		}
 
-		// 3. SEND MESSAGE (via Registry)
-		provider, err := globalReg.Route(requestPayload.To) // Gets default provider
-		if err != nil {
-			logger.Error("no provider available", "error", err)
-			http.Error(w, "No route available", http.StatusServiceUnavailable)
-			return
-		}
-
-		msgID, err := provider.Send(r.Context(), requestPayload.To, requestPayload.Text, "Catalyst")
-		
-		resp := map[string]interface{}{
-			"status": "sent", // Optimistic, SMPP is async usually
-			"provider": provider.ID(),
-			"messages": []map[string]string{{"id": msgID}}, // Mimic old WhatsApp format partly
-		}
-		
-		if err != nil {
-			logger.Error("failed to send message", "provider", provider.ID(), "error", err)
-			http.Error(w, "Failed to send message", http.StatusInternalServerError)
-			return
-		}
-
-		// Store in Redis History
-		msgData := map[string]string{
-			"to":        requestPayload.To,
-			"text":      requestPayload.Text,
-			"status":    "sent",
-			"timestamp": time.Now().Format(time.RFC3339),
-			"id":        msgID,
-			"provider":  provider.ID(),
-			"tenant_id": tenantID,
-		}
-		if data, err := json.Marshal(msgData); err == nil {
-			rawRedisClient.LPush(context.Background(), "messages:history", data)
-		}
-
-		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(resp); err != nil {
-			logger.Error("failed to encode response", "error", err)
-		}
-	})
-
-
-	// Bulk SMS API
-	apiMux.HandleFunc("/api/v1/messages/bulk", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			http.NotFound(w, r)
-			return
-		}
-		// claims, _ := auth.ExtractClaims(r.Context())
-		// tenantID := claims.TenantID // Unused
-		var bulkReq struct {
-			Recipients  []string    `json:"recipients"`
-			Text        string      `json:"text"`
-			MessageType MessageType `json:"message_type"`
-		}
-		json.NewDecoder(r.Body).Decode(&bulkReq)
-		if len(bulkReq.Recipients) == 0 || len(bulkReq.Recipients) > 1000 {
-			http.Error(w, "Recipients must be 1-1000", http.StatusBadRequest)
-			return
-		}
-		if bulkReq.MessageType == "" {
-			bulkReq.MessageType = MessageTypeTransactional
-		}
-		results := []map[string]interface{}{}
-		for _, recipient := range bulkReq.Recipients {
-			if bulkReq.MessageType == MessageTypePromotional {
+		for _, recipient := range req.To {
+			// Normalize Status
+			status := "pending"
+			
+			// 1. DND Check (Promotional Only)
+			if req.MessageType == MessageTypePromotional {
 				isDND, _ := rawRedisClient.SIsMember(r.Context(), "dnd:globalRegistry", recipient).Result()
 				if isDND {
-					results = append(results, map[string]interface{}{"to": recipient, "status": "blocked"})
+					results = append(results, map[string]interface{}{"to": recipient, "status": "blocked", "reason": "dnd"})
 					continue
 				}
 			}
-			results = append(results, map[string]interface{}{"to": recipient, "status": "sent"})
+			
+			// 2. FIREWALL CHECK
+			// Use TenantID as sender identity for Firewall
+			fwPayload := map[string]interface{}{
+				"id": "msg-" + time.Now().Format("20060102150405"),
+				"sender": tenantID, 
+				"recipient": recipient,
+				"content": req.Text,
+				"protocol": "whatsapp", // TODO: Determine protocol dynamically?
+			}
+			blocked := false
+			if fwBody, err := json.Marshal(fwPayload); err == nil {
+				fwResp, err := http.Post(fwURL+"/api/v1/check", "application/json", bytes.NewBuffer(fwBody))
+				if err == nil {
+					defer fwResp.Body.Close()
+					var fwRes struct { Verdict string `json:"verdict"` }
+					if json.NewDecoder(fwResp.Body).Decode(&fwRes) == nil && fwRes.Verdict == "block" {
+						logger.Warn("message blocked by firewall", "to", recipient, "content", req.Text, "tenant_id", tenantID)
+						results = append(results, map[string]interface{}{"to": recipient, "status": "blocked", "reason": "firewall"})
+						blocked = true
+					}
+				}
+			}
+			if blocked { continue }
+
+			// 3. OCS CHARGING (Per Message)
+			// Deduct 4.00 NGN per recipient
+			chargePayload := map[string]interface{}{
+				"subscriber_id": tenantID, 
+				"amount": 4.00, 
+				"currency": "NGN",
+				"service_type": "sms", 
+			}
+			paid := false
+			if chargeBody, err := json.Marshal(chargePayload); err == nil {
+				chargeResp, err := http.Post(ocsURL+"/api/v1/ocs/charge", "application/json", bytes.NewBuffer(chargeBody))
+				if err != nil || chargeResp.StatusCode != http.StatusOK {
+					logger.Error("payment failed", "error", err, "status", chargeResp.StatusCode)
+					results = append(results, map[string]interface{}{"to": recipient, "status": "failed", "reason": "payment_required"})
+					paid = false
+				} else {
+					chargeResp.Body.Close()
+					paid = true
+				}
+			}
+			if !paid { continue }
+
+			// 4. SEND MESSAGE (via Registry)
+			provider, err := globalReg.Route(recipient) 
+			if err != nil {
+				logger.Error("no provider available", "error", err)
+				results = append(results, map[string]interface{}{"to": recipient, "status": "failed", "reason": "no_route"})
+				continue
+			}
+
+			// Use custom From/SenderID
+			msgID, err := provider.Send(r.Context(), recipient, req.Text, req.Sender)
+			
+			if err != nil {
+				logger.Error("failed to send message", "provider", provider.ID(), "error", err)
+				results = append(results, map[string]interface{}{"to": recipient, "status": "failed", "reason": "provider_error"})
+				continue
+			}
+
+			// Success
+			status = "sent"
+			results = append(results, map[string]interface{}{"to": recipient, "status": status, "id": msgID, "provider": provider.ID()})
+
+			// Store in Redis History
+			msgData := map[string]string{
+				"to":        recipient,
+				"text":      req.Text,
+				"status":    status,
+				"timestamp": time.Now().Format(time.RFC3339),
+				"id":        msgID,
+				"provider":  provider.ID(),
+				"tenant_id": tenantID,
+				"from":      req.Sender,
+				"type":      string(req.MessageType),
+			}
+			if data, err := json.Marshal(msgData); err == nil {
+				rawRedisClient.LPush(context.Background(), "messages:history", data)
+			}
 		}
-		respondJSON(w, map[string]interface{}{"total": len(bulkReq.Recipients), "results": results})
+
+		respondJSON(w, map[string]interface{}{"total": len(req.To), "results": results})
 	})
 
 	// DND Management
