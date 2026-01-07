@@ -1,0 +1,27 @@
+=== Docker Containers ===
+project-catalyst-sdp-core-1
+project-catalyst-mongodb-1
+project-catalyst-dashboard-ui-1
+project-catalyst-firewall-service-1
+project-catalyst-dragonfly-1
+
+=== API: GET /api/v1/services ===
+{"services":null}
+
+=== API: GET /api/v1/tenants ===
+missing authentication
+
+=== MongoDB Check ===
+Found MongoDB container: 98c195959259
+[
+  {
+    _id: ObjectId('6945b9061e1dedf64d3b9669'),
+    service_code: '44004',
+    created_at: ISODate('2025-12-19T20:43:50.361Z'),
+    description: 'Standard SMS Service',
+    name: 'Default Service',
+    provider: 'http',
+    status: 'active',
+    updated_at: ISODate('2025-12-19T20:43:50.361Z')
+  }
+]

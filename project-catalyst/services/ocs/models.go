@@ -227,6 +227,7 @@ type ChargeRequest struct {
 	SubscriberID string          `json:"subscriber_id" binding:"required"`
 	ServiceType  ServiceType     `json:"service_type" binding:"required"`
 	Amount       decimal.Decimal `json:"amount" binding:"required"`
+	Currency     string          `json:"currency" binding:"required"`
 	Unit         Unit            `json:"unit" binding:"required"`
 	Metadata     map[string]interface{} `json:"metadata"`
 }

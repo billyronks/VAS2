@@ -1,5 +1,6 @@
 {
-    "subscriber_id": "sub-integration-test",
-    "amount": 100,
-    "currency": "USD"
+  "sessionId": "test-scp-session",
+  "serviceCode": "*44004#",
+  "msisdn": "2348000000000",
+  "input": ""
 }

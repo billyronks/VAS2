@@ -19,6 +19,7 @@ type ServiceConfig struct {
 	TLSCertPath      string
 	TLSKeyPath       string
 	JWTIssuer        string
+	JWTSecret        string
 	AllowedAudiences []string
 	DBaaSMongoDBURI  string
 	DBaaSRedisAddrs  []string
@@ -86,6 +87,7 @@ func FromEnv(prefix string) (ServiceConfig, error) {
 		TLSCertPath:      get("TLS_CERT"),
 		TLSKeyPath:       get("TLS_KEY"),
 		JWTIssuer:        get("JWT_ISSUER"),
+		JWTSecret:        get("JWT_SECRET"),
 		AllowedAudiences: audiences,
 		DBaaSMongoDBURI:  get("DBAAS_MONGODB_URI"),
 		DBaaSRedisAddrs:  redisAddrs,

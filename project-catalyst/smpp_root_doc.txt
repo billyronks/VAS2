@@ -1,0 +1,71 @@
+go: downloading github.com/linxGnu/gosmpp v0.3.1
+go: downloading github.com/redis/go-redis/v9 v9.6.3
+go: downloading github.com/golang-jwt/jwt/v5 v5.3.0
+go: downloading google.golang.org/grpc v1.77.0
+go: downloading golang.org/x/text v0.30.0
+go: downloading github.com/orcaman/concurrent-map/v2 v2.0.1
+go: downloading golang.org/x/exp v0.0.0-20240604190554-fc45aab8b7f8
+go: downloading github.com/cespare/xxhash/v2 v2.3.0
+go: downloading github.com/stretchr/testify v1.11.1
+go: downloading github.com/dgryski/go-rendezvous v0.0.0-20200823014737-9f7001d12a5f
+go: downloading github.com/bsm/ginkgo/v2 v2.12.0
+go: downloading github.com/bsm/gomega v1.27.10
+go: downloading golang.org/x/net v0.46.1-0.20251013234738-63d1a5100f82
+go: downloading github.com/google/go-cmp v0.7.0
+go: downloading google.golang.org/protobuf v1.36.10
+go: downloading github.com/davecgh/go-spew v1.1.1
+go: downloading github.com/pmezard/go-difflib v1.0.0
+go: downloading go.opentelemetry.io/otel v1.38.0
+go: downloading go.opentelemetry.io/otel/sdk/metric v1.38.0
+go: downloading google.golang.org/genproto/googleapis/rpc v0.0.0-20251022142026-3a174f9686a8
+go: downloading go.opentelemetry.io/otel/sdk v1.38.0
+go: downloading golang.org/x/sys v0.37.0
+go: downloading gopkg.in/yaml.v3 v3.0.1
+go: downloading go.opentelemetry.io/otel/metric v1.38.0
+go: downloading go.opentelemetry.io/otel/trace v1.38.0
+go: downloading github.com/golang/protobuf v1.5.4
+go: downloading gonum.org/v1/gonum v0.16.0
+go: downloading github.com/go-logr/logr v1.4.3
+go: downloading github.com/go-logr/stdr v1.2.2
+go: downloading go.opentelemetry.io/auto/sdk v1.2.1
+go: downloading github.com/google/uuid v1.6.0
+package gosmpp // import "github.com/linxGnu/gosmpp"
+
+const Alive int32 = iota ...
+var ErrWindowSizeEqualZero = errors.New("request window size cannot be 0") ...
+var ErrConnectionClosing = errors.New("connection is closing, can not send PDU to SMSC") ...
+var ErrWindowNotConfigured = errors.New("window settings not configured")
+var NonTLSDialer = func(addr string) (net.Conn, error) { ... }
+func WithAddressRange(addressRange pdu.AddressRange) connectorOption
+type AllPDUCallback func(pdu pdu.PDU) (responsePdu pdu.PDU, closeBind bool)
+type Auth struct{ ... }
+type BindError struct{ ... }
+type ClosedCallback func(State)
+type Connection struct{ ... }
+    func NewConnection(conn net.Conn) (c *Connection)
+type Connector interface{ ... }
+    func RXConnector(dialer Dialer, auth Auth, opts ...connectorOption) Connector
+    func TRXConnector(dialer Dialer, auth Auth, opts ...connectorOption) Connector
+    func TXConnector(dialer Dialer, auth Auth) Connector
+type DefaultStore struct{ ... }
+    func NewDefaultStore() DefaultStore
+type Dialer func(addr string) (net.Conn, error)
+type ErrorCallback func(error)
+type PDUCallback func(pdu pdu.PDU, responded bool)
+type PDUErrorCallback func(pdu pdu.PDU, err error)
+type RebindCallback func()
+type Receiver interface{ ... }
+type Request struct{ ... }
+type RequestStore interface{ ... }
+type Response struct{ ... }
+type Session struct{ ... }
+    func NewSession(c Connector, settings Settings, rebindingInterval time.Duration, ...) (session *Session, err error)
+type SessionOption func(session *Session)
+    func WithRequestStore(store RequestStore) SessionOption
+type Settings struct{ ... }
+type State byte
+    const ExplicitClosing State = iota ...
+type TransceivableOption func(session *Session)
+type Transceiver interface{ ... }
+type Transmitter interface{ ... }
+type WindowedRequestTracking struct{ ... }

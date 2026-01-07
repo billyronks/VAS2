@@ -1,0 +1,5 @@
+messaging-hub-1  | {"time":"2025-12-20T20:36:48.575940475Z","level":"INFO","msg":"starting messaging-hub","version":"dev","commit":"none","build_time":"unknown"}
+messaging-hub-1  | {"time":"2025-12-20T20:39:04.890487985Z","level":"ERROR","msg":"failed to init seed smpp provider","error":"failed to create session: dial tcp 197.210.3.229:10000: connect: connection timed out"}
+messaging-hub-1  | {"time":"2025-12-20T20:39:04.895388431Z","level":"INFO","msg":"loading dynamic providers","count":1}
+messaging-hub-1  | {"time":"2025-12-20T20:41:20.059039813Z","level":"ERROR","msg":"failed to init dynamic smpp provider","id":"default-smpp","error":"failed to create session: dial tcp 197.210.3.229:10000: connect: connection timed out"}
+messaging-hub-1  | {"time":"2025-12-20T20:41:20.063330783Z","level":"INFO","msg":"http server listening","addr":":8085"}

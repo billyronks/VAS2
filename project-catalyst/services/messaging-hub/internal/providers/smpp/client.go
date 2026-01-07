@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/linxGnu/gosmpp"
@@ -26,6 +27,8 @@ type Provider struct {
 	transceiver *gosmpp.Transceiver
 	cfg         Config
 	logger      *slog.Logger
+	status      string
+	mu          sync.RWMutex
 }
 
 func New(logger *slog.Logger, cfg Config) (*Provider, error) {
@@ -59,6 +62,7 @@ func New(logger *slog.Logger, cfg Config) (*Provider, error) {
 		session:     session,
 		cfg:         cfg,
 		logger:      logger,
+		status:      "connected",
 	}
 
 	return p, nil
@@ -66,6 +70,12 @@ func New(logger *slog.Logger, cfg Config) (*Provider, error) {
 
 func (p *Provider) ID() string {
 	return p.id
+}
+
+func (p *Provider) Status() string {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.status
 }
 
 func (p *Provider) Type() string {

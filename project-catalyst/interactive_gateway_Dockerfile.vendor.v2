@@ -1,0 +1,22 @@
+FROM golang:1.24-alpine AS builder
+WORKDIR /workspace
+
+# Install build dependencies
+RUN apk add --no-cache git ca-certificates tzdata
+
+# Copy entire project context (includes pkg, services, and vendor)
+COPY . .
+
+# Switch to service directory for build (where go.mod and vendor/ exist)
+WORKDIR /workspace/services/interactive-gateway
+
+# Build with vendor
+ARG VERSION=dev
+ARG COMMIT=none
+ARG BUILD_TIME=unknown
+RUN CGO_ENABLED=0 go build -mod=vendor -ldflags="-w -s -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.buildTime=${BUILD_TIME}" -o /out/interactive-gateway .
+
+# Final stage
+FROM gcr.io/distroless/static-debian12
+COPY --from=builder /out/interactive-gateway /interactive-gateway
+ENTRYPOINT ["/interactive-gateway"]

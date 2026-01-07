@@ -1,0 +1,65 @@
+=== SDP Core Logs (Last 50) ===
+Starting SDP Core...
+Config loaded successfully
+{"time":"2025-12-19T21:02:27.228299089Z","level":"INFO","source":{"function":"main.main","file":"/workspace/services/sdp-core/main.go","line":150},"msg":"initializing sdp core","service":"SDP_SERVICE","config":{"ServiceName":"SDP_SERVICE","HTTPPort":8080,"GRPCPort":9090,"KafkaBrokers":[],"PostgresURL":"","MetricsPort":9100,"ShutdownGrace":15000000000,"TLSCertPath":"","TLSKeyPath":"","JWTIssuer":"sdp-core","JWTSecret":"super-secret-key-change-me","AllowedAudiences":null,"DBaaSMongoDBURI":"mongodb://mongodb:27017","DBaaSRedisAddrs":["dragonfly:6379"]}}
+Connecting to MongoDB...
+Connected to MongoDB
+{"time":"2025-12-19T21:02:27.235861079Z","level":"INFO","source":{"function":"main.main.func8","file":"/workspace/services/sdp-core/main.go","line":349},"msg":"metrics server listening","service":"SDP_SERVICE","addr":":9100"}
+{"time":"2025-12-19T21:02:27.236216702Z","level":"INFO","source":{"function":"github.com/project-catalyst/pkg/server.(*HTTPServer).Start","file":"/workspace/pkg/server/server.go","line":60},"msg":"http server listening","service":"SDP_SERVICE","addr":":8080"}
+{"time":"2025-12-19T21:02:27.236317272Z","level":"INFO","source":{"function":"github.com/project-catalyst/pkg/server.(*GRPCServer).Start","file":"/workspace/pkg/server/server.go","line":105},"msg":"grpc server listening","service":"SDP_SERVICE","addr":":9090"}
+
+=== Direct API Check (Port 8090 -> 8080) ===
+Requesting: http://localhost:8090/api/v1/services
+* Host localhost:8090 was resolved.
+* IPv6: ::1
+* IPv4: 127.0.0.1
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0*   Trying [::1]:8090...
+* Connected to localhost (::1) port 8090
+> GET /api/v1/services HTTP/1.1
+> Host: localhost:8090
+> User-Agent: curl/8.5.0
+> Accept: */*
+> 
+< HTTP/1.1 200 OK
+< Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With
+< Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS
+< Access-Control-Allow-Origin: *
+< Content-Type: application/json
+< Date: Fri, 19 Dec 2025 21:04:03 GMT
+< Content-Length: 137
+< 
+{ [137 bytes data]
+100   137  100   137    0     0  37897      0 --:--:-- --:--:-- --:--:-- 45666
+* Connection #0 to host localhost left intact
+{"services":[{"serviceCode":"44004","name":"Default Service","description":"Standard SMS Service","status":"active","provider":"http"}]}
+
+=== Nginx Proxy Check (Port 3000 -> /api/v1/sdp/) ===
+Requesting: http://localhost:3000/api/v1/sdp/services
+* Host localhost:3000 was resolved.
+* IPv6: ::1
+* IPv4: 127.0.0.1
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0*   Trying [::1]:3000...
+* Connected to localhost (::1) port 3000
+> GET /api/v1/sdp/services HTTP/1.1
+> Host: localhost:3000
+> User-Agent: curl/8.5.0
+> Accept: */*
+> 
+< HTTP/1.1 200 OK
+< Server: nginx/1.29.4
+< Date: Fri, 19 Dec 2025 21:04:03 GMT
+< Content-Type: application/json
+< Content-Length: 137
+< Connection: keep-alive
+< Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With
+< Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS
+< Access-Control-Allow-Origin: *
+< 
+{ [137 bytes data]
+100   137  100   137    0     0  23479      0 --:--:-- --:--:-- --:--:-- 27400
+* Connection #0 to host localhost left intact
+{"services":[{"serviceCode":"44004","name":"Default Service","description":"Standard SMS Service","status":"active","provider":"http"}]}

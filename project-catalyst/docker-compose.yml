@@ -75,6 +75,8 @@ services:
       - DBAAS_YUGABYTE_PASSWORD=yugabyte
       - DBAAS_YUGABYTE_DB=yugabyte
       - DBAAS_DRAGONFLY_ADDR=dragonfly:6379
+      - OCS_JWT_SECRET=super-secret-key-change-me
+      - OCS_JWT_ISSUER=sdp-core
     depends_on:
       - yugabyte
       - dragonfly
@@ -90,6 +92,14 @@ services:
       - MESSAGING_HUB_DBAAS_REDIS_ADDRS=dragonfly:6379
       - FIREWALL_API_URL=http://firewall-service:8083
       - OCS_API_URL=http://ocs:8086
+      - MESSAGING_DEFAULT_PROVIDER=http
+      # SMPP Configuration (Optional)
+      - MESSAGING_SMPP_ADDR=
+      - MESSAGING_SMPP_USER=
+      - MESSAGING_SMPP_PASSWORD=
+      - MESSAGING_SMPP_SYSTEM_TYPE=
+      - MESSAGING_HUB_JWT_SECRET=super-secret-key-change-me
+      - MESSAGING_HUB_JWT_ISSUER=sdp-core
     depends_on:
       - dragonfly
 
@@ -129,6 +139,7 @@ services:
       - "8094:8084"
     environment:
       - INTERACTIVE_HTTP_PORT=8084
+      - INTERACTIVE_JWT_SECRET=super-secret-key-change-me
       - DBAAS_REDIS_ADDRS=dragonfly:6379
     depends_on:
       - dragonfly
@@ -141,6 +152,8 @@ services:
       - "8097:8087"
     environment:
       - WORKFLOW_DBAAS_MONGODB_URI=mongodb://mongodb:27017
+      - WORKFLOW_JWT_SECRET=super-secret-key-change-me
+      - WORKFLOW_JWT_ISSUER=sdp-core
 
   dashboard-ui:
     build:

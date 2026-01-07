@@ -20,6 +20,7 @@ export default function TokensPage() {
             const response = await fetch(`${SDP_API_URL}/api/v1/tokens`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
+                credentials: 'include', // Send/receive cookies
                 body: JSON.stringify({
                     tenantId: tenantId || undefined,
                     scopes: scopes.split(',').map(s => s.trim()).filter(s => s),
@@ -31,7 +32,8 @@ export default function TokensPage() {
             }
 
             const data = await response.json();
-            setToken(data.token);
+            // Cookie is set automatically by browser (HTTP-only, secure)
+            setToken('✓ Authenticated - Cookie set securely');
         } catch (err) {
             setError(err instanceof Error ? err.message : 'An unknown error occurred');
         } finally {
@@ -89,16 +91,14 @@ export default function TokensPage() {
 
                 {token && (
                     <div className="token-result">
-                        <h3>Generated Token</h3>
-                        <div className="token-display">
-                            <code>{token}</code>
-                            <button className="copy-btn" onClick={copyToClipboard}>
-                                {copied ? '✓ Copied!' : 'Copy'}
-                            </button>
+                        <h3>✓ Authentication Successful</h3>
+                        <div className="token-display" style={{ background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.3)', padding: '1rem', borderRadius: '8px' }}>
+                            <p style={{ color: '#10b981', margin: 0, fontSize: '1.1rem', fontWeight: 600 }}>🔒 Secure cookie has been set</p>
                         </div>
                         <div className="token-info">
                             <p><strong>Valid for:</strong> 24 hours</p>
-                            <p><strong>Usage:</strong> Add to request headers as <code>Authorization: Bearer {'{token}'}</code></p>
+                            <p><strong>Security:</strong> Token stored in HTTP-only cookie (protected from JavaScript access)</p>
+                            <p><strong>Usage:</strong> All authenticated API requests will automatically include the cookie</p>
                         </div>
                     </div>
                 )}
@@ -122,3 +122,5 @@ export default function TokensPage() {
         </div>
     );
 }
+// Note: getAuthHeaders() has been removed - authentication now uses HTTP-only cookies
+// Use credentials: 'include' in fetch calls instead

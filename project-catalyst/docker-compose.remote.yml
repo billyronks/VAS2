@@ -1,0 +1,171 @@
+version: '3.8'
+
+services:
+  # DBaaS Mocks / Local Instances
+  mongodb:
+    image: mongo:6.0
+    ports:
+      - "27017:27017"
+    environment:
+      - MONGO_INITDB_DATABASE=catalyst
+    volumes:
+      - mongodb_data:/data/db
+
+  dragonfly:
+    image: docker.dragonflydb.io/dragonflydb/dragonfly
+    ports:
+      - "6379:6379"
+    ulimits:
+      memlock: -1
+    volumes:
+      - dragonfly_data:/data
+
+  yugabyte:
+    image: yugabytedb/yugabyte:latest
+    ports:
+      - "7000:7000"
+      - "9001:9000"
+      - "5434:5433"
+      - "9043:9042"
+    command: bin/yugabyted start --daemon=false --ui=false
+    volumes:
+      - yugabyte_data:/var/data
+
+  # Core Services
+  sdp-core:
+    build:
+      context: .
+      dockerfile: services/sdp-core/Dockerfile
+    ports:
+      - "8090:8080"
+    environment:
+      - SDP_DBAAS_MONGODB_URI=mongodb://mongodb:27017
+      - SDP_DBAAS_REDIS_ADDRS=dragonfly:6379
+      - SDP_LOG_LEVEL=debug
+      - SDP_JWT_SECRET=super-secret-key-change-me
+      - SDP_JWT_ISSUER=sdp-core
+    depends_on:
+      - dragonfly
+
+  umh-core:
+    build:
+      context: .
+      dockerfile: services/umh-core/Dockerfile
+    ports:
+      - "8091:8081"
+    environment:
+      - UMH_DBAAS_MONGODB_URI=mongodb://mongodb:27017
+      - UMH_DBAAS_REDIS_ADDRS=dragonfly:6379
+      - UMH_DISABLE_AUTH=true
+      - UMH_HTTP_PORT=8081
+    depends_on:
+      - mongodb
+      - dragonfly
+
+  ocs:
+    build:
+      context: .
+      dockerfile: services/ocs/Dockerfile
+    ports:
+      - "8096:8086"
+    environment:
+      - DBAAS_YUGABYTE_HOST=yugabyte
+      - DBAAS_YUGABYTE_PORT=5433
+      - DBAAS_YUGABYTE_USER=yugabyte
+      - DBAAS_YUGABYTE_PASSWORD=yugabyte
+      - DBAAS_YUGABYTE_DB=yugabyte
+      - DBAAS_DRAGONFLY_ADDR=dragonfly:6379
+      - OCS_JWT_SECRET=super-secret-key-change-me
+      - OCS_JWT_ISSUER=sdp-core
+    depends_on:
+      - yugabyte
+      - dragonfly
+
+  messaging-hub:
+    build:
+      context: .
+      dockerfile: services/messaging-hub/Dockerfile
+    ports:
+      - "8095:8085"
+    environment:
+      - MESSAGING_HUB_HTTP_PORT=8085
+      - MESSAGING_HUB_DBAAS_REDIS_ADDRS=dragonfly:6379
+      - FIREWALL_API_URL=http://firewall-service:8083
+      - OCS_API_URL=http://ocs:8086
+      - MESSAGING_DEFAULT_PROVIDER=http
+      # SMPP Configuration (Optional)
+      - MESSAGING_SMPP_ADDR=
+      - MESSAGING_SMPP_USER=
+      - MESSAGING_SMPP_PASSWORD=
+      - MESSAGING_SMPP_SYSTEM_TYPE=
+      - MESSAGING_HUB_JWT_SECRET=super-secret-key-change-me
+      - MESSAGING_HUB_JWT_ISSUER=sdp-core
+    depends_on:
+      - dragonfly
+
+  compliance-service:
+    build:
+      context: .
+      dockerfile: services/compliance-service/Dockerfile
+    ports:
+      - "8092:8082"
+    environment:
+      - COMPLIANCE_DBAAS_MONGODB_URI=mongodb://mongodb:27017
+      - COMPLIANCE_HTTP_PORT=8082
+      - COMPLIANCE_JWT_SECRET=super-secret-key-change-me
+      - COMPLIANCE_JWT_ISSUER=sdp-core
+
+
+  firewall-service:
+    build:
+      context: .
+      dockerfile: services/firewall-service/Dockerfile
+    ports:
+      - "8093:8083"
+    environment:
+      - FIREWALL_DBAAS_REDIS_ADDRS=dragonfly:6379
+      - FIREWALL_DBAAS_MONGODB_URI=mongodb://mongodb:27017
+      - FIREWALL_HTTP_PORT=8083
+      - FIREWALL_JWT_SECRET=super-secret-key-change-me
+      - FIREWALL_JWT_ISSUER=sdp-core
+    depends_on:
+      - dragonfly
+
+  interactive-gateway:
+    build:
+      context: .
+      dockerfile: services/interactive-gateway/Dockerfile
+    ports:
+      - "8094:8084"
+    environment:
+      - INTERACTIVE_HTTP_PORT=8084
+      - INTERACTIVE_JWT_SECRET=super-secret-key-change-me
+      - DBAAS_REDIS_ADDRS=dragonfly:6379
+    depends_on:
+      - dragonfly
+
+  workflow-engine:
+    build:
+      context: .
+      dockerfile: services/workflow-engine/Dockerfile
+    ports:
+      - "8097:8087"
+    environment:
+      - WORKFLOW_DBAAS_MONGODB_URI=mongodb://mongodb:27017
+      - WORKFLOW_JWT_SECRET=super-secret-key-change-me
+      - WORKFLOW_JWT_ISSUER=sdp-core
+
+  dashboard-ui:
+    build:
+      context: ui/dashboard-main
+      dockerfile: Dockerfile
+    ports:
+      - "3000:80"
+    depends_on:
+      - sdp-core
+      - firewall-service
+
+volumes:
+  mongodb_data:
+  dragonfly_data:
+  yugabyte_data:

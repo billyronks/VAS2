@@ -1,0 +1,86 @@
+dashboard-ui-1  | /docker-entrypoint.sh: /docker-entrypoint.d/ is not empty, will attempt to perform configuration
+dashboard-ui-1  | /docker-entrypoint.sh: Looking for shell scripts in /docker-entrypoint.d/
+dashboard-ui-1  | /docker-entrypoint.sh: Launching /docker-entrypoint.d/10-listen-on-ipv6-by-default.sh
+dashboard-ui-1  | 10-listen-on-ipv6-by-default.sh: info: Getting the checksum of /etc/nginx/conf.d/default.conf
+dashboard-ui-1  | 10-listen-on-ipv6-by-default.sh: info: /etc/nginx/conf.d/default.conf differs from the packaged version
+dashboard-ui-1  | /docker-entrypoint.sh: Sourcing /docker-entrypoint.d/15-local-resolvers.envsh
+dashboard-ui-1  | /docker-entrypoint.sh: Launching /docker-entrypoint.d/20-envsubst-on-templates.sh
+dashboard-ui-1  | /docker-entrypoint.sh: Launching /docker-entrypoint.d/30-tune-worker-processes.sh
+dashboard-ui-1  | /docker-entrypoint.sh: Configuration complete; ready for start up
+dashboard-ui-1  | 2025/12/20 18:07:18 [emerg] 1#1: host not found in upstream "messaging-hub" in /etc/nginx/conf.d/default.conf:35
+dashboard-ui-1  | nginx: [emerg] host not found in upstream "messaging-hub" in /etc/nginx/conf.d/default.conf:35
+dashboard-ui-1  | /docker-entrypoint.sh: /docker-entrypoint.d/ is not empty, will attempt to perform configuration
+dashboard-ui-1  | /docker-entrypoint.sh: Looking for shell scripts in /docker-entrypoint.d/
+dashboard-ui-1  | /docker-entrypoint.sh: Launching /docker-entrypoint.d/10-listen-on-ipv6-by-default.sh
+dashboard-ui-1  | 10-listen-on-ipv6-by-default.sh: info: Getting the checksum of /etc/nginx/conf.d/default.conf
+dashboard-ui-1  | 10-listen-on-ipv6-by-default.sh: info: /etc/nginx/conf.d/default.conf differs from the packaged version
+dashboard-ui-1  | /docker-entrypoint.sh: Sourcing /docker-entrypoint.d/15-local-resolvers.envsh
+dashboard-ui-1  | /docker-entrypoint.sh: Launching /docker-entrypoint.d/20-envsubst-on-templates.sh
+dashboard-ui-1  | /docker-entrypoint.sh: Launching /docker-entrypoint.d/30-tune-worker-processes.sh
+dashboard-ui-1  | /docker-entrypoint.sh: Configuration complete; ready for start up
+dashboard-ui-1  | 2025/12/20 20:02:14 [notice] 1#1: using the "epoll" event method
+dashboard-ui-1  | 2025/12/20 20:02:14 [notice] 1#1: nginx/1.29.4
+dashboard-ui-1  | 2025/12/20 20:02:14 [notice] 1#1: built by gcc 15.2.0 (Alpine 15.2.0) 
+dashboard-ui-1  | 2025/12/20 20:02:14 [notice] 1#1: OS: Linux 6.8.0-88-generic
+dashboard-ui-1  | 2025/12/20 20:02:14 [notice] 1#1: getrlimit(RLIMIT_NOFILE): 1024:524288
+dashboard-ui-1  | 2025/12/20 20:02:14 [notice] 1#1: start worker processes
+dashboard-ui-1  | 2025/12/20 20:02:14 [notice] 1#1: start worker process 29
+dashboard-ui-1  | 2025/12/20 20:02:14 [notice] 1#1: start worker process 30
+dashboard-ui-1  | 2025/12/20 20:02:14 [notice] 1#1: start worker process 31
+dashboard-ui-1  | 2025/12/20 20:02:14 [notice] 1#1: start worker process 32
+dashboard-ui-1  | 2025/12/20 20:02:14 [notice] 1#1: start worker process 33
+dashboard-ui-1  | 2025/12/20 20:02:14 [notice] 1#1: start worker process 34
+dashboard-ui-1  | 2025/12/20 20:02:14 [notice] 1#1: start worker process 35
+dashboard-ui-1  | 2025/12/20 20:02:14 [notice] 1#1: start worker process 36
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:02:19 +0000] "GET /api/v1/providers HTTP/1.1" 401 23 "-" "curl/8.5.0" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:04:30 +0000] "GET / HTTP/1.1" 200 420 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:04:30 +0000] "GET /assets/index-DMU4au5w.js HTTP/1.1" 200 755682 "https://frontend.billyronks.net/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:04:30 +0000] "GET /assets/index-DQGyfmpS.css HTTP/1.1" 200 15059 "https://frontend.billyronks.net/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:04:31 +0000] "GET /healthz HTTP/1.1" 200 420 "https://frontend.billyronks.net/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:04:31 +0000] "GET /api/v1/tenants HTTP/1.1" 200 180 "https://frontend.billyronks.net/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:04:31 +0000] "GET /favicon.ico HTTP/1.1" 200 420 "https://frontend.billyronks.net/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:04:31 +0000] "GET /api/v1/stats HTTP/1.1" 200 420 "https://frontend.billyronks.net/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:04:31 +0000] "GET /ws/stats HTTP/1.1" 200 420 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:04:33 +0000] "GET /ws/stats HTTP/1.1" 200 420 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:04:35 +0000] "GET /ws/stats HTTP/1.1" 200 420 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:04:37 +0000] "GET /ws/stats HTTP/1.1" 200 420 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:04:40 +0000] "GET /ws/stats HTTP/1.1" 200 420 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:04:42 +0000] "GET /ws/stats HTTP/1.1" 200 420 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:04:44 +0000] "GET /ws/stats HTTP/1.1" 200 420 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:04:44 +0000] "GET /api/v1/providers HTTP/1.1" 200 5 "https://frontend.billyronks.net/providers" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:04:46 +0000] "GET /ws/stats HTTP/1.1" 200 420 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:04:49 +0000] "GET /ws/stats HTTP/1.1" 200 420 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:04:51 +0000] "GET /ws/stats HTTP/1.1" 200 420 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:04:53 +0000] "GET /ws/stats HTTP/1.1" 200 420 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:04:55 +0000] "GET /ws/stats HTTP/1.1" 200 420 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:04:58 +0000] "GET /ws/stats HTTP/1.1" 200 420 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:05:00 +0000] "GET /ws/stats HTTP/1.1" 200 420 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:05:02 +0000] "GET /providers HTTP/1.1" 200 420 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:05:02 +0000] "GET /api/v1/providers HTTP/1.1" 200 5 "https://frontend.billyronks.net/providers" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:05:03 +0000] "GET /providers HTTP/1.1" 304 0 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:05:03 +0000] "GET /api/v1/providers HTTP/1.1" 200 5 "https://frontend.billyronks.net/providers" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:06:50 +0000] "GET /providers HTTP/1.1" 304 0 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 2025/12/20 20:06:50 [error] 31#31: *34 connect() failed (111: Connection refused) while connecting to upstream, client: 172.18.0.1, server: localhost, request: "GET /api/v1/providers HTTP/1.1", upstream: "http://172.18.0.5:8085/api/v1/providers", host: "frontend.billyronks.net", referrer: "https://frontend.billyronks.net/providers"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:06:50 +0000] "GET /api/v1/providers HTTP/1.1" 502 559 "https://frontend.billyronks.net/providers" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:06:51 +0000] "GET /providers HTTP/1.1" 304 0 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:06:51 +0000] "GET /api/v1/providers HTTP/1.1" 502 559 "https://frontend.billyronks.net/providers" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 2025/12/20 20:06:51 [error] 31#31: *37 connect() failed (111: Connection refused) while connecting to upstream, client: 172.18.0.1, server: localhost, request: "GET /api/v1/providers HTTP/1.1", upstream: "http://172.18.0.5:8085/api/v1/providers", host: "frontend.billyronks.net", referrer: "https://frontend.billyronks.net/providers"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:12:27 +0000] "GET /providers HTTP/1.1" 304 0 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:12:27 +0000] "GET /api/v1/providers HTTP/1.1" 200 286 "https://frontend.billyronks.net/providers" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:13:57 +0000] "HEAD /api/v1/providers HTTP/1.1" 401 0 "-" "curl/8.5.0" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:18:10 +0000] "GET /providers HTTP/1.1" 304 0 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:18:10 +0000] "GET /assets/index-DMU4au5w.js HTTP/1.1" 304 0 "https://frontend.billyronks.net/providers" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:18:10 +0000] "GET /assets/index-DQGyfmpS.css HTTP/1.1" 304 0 "https://frontend.billyronks.net/providers" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:18:10 +0000] "GET /api/v1/providers HTTP/1.1" 200 286 "https://frontend.billyronks.net/providers" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:18:10 +0000] "GET /favicon.ico HTTP/1.1" 304 0 "https://frontend.billyronks.net/providers" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" "-"
+dashboard-ui-1  | 2025/12/20 20:22:35 [error] 31#31: *50 connect() failed (111: Connection refused) while connecting to upstream, client: 172.18.0.1, server: localhost, request: "GET /api/v1/providers HTTP/1.1", upstream: "http://172.18.0.5:8085/api/v1/providers", host: "localhost:3000"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:22:35 +0000] "GET /api/v1/providers HTTP/1.1" 502 157 "-" "curl/8.5.0" "-"
+dashboard-ui-1  | 2025/12/20 20:36:58 [error] 36#36: *52 connect() failed (111: Connection refused) while connecting to upstream, client: 172.18.0.1, server: localhost, request: "GET /api/v1/providers HTTP/1.1", upstream: "http://172.18.0.5:8085/api/v1/providers", host: "localhost:3000"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:36:58 +0000] "GET /api/v1/providers HTTP/1.1" 502 157 "-" "curl/8.5.0" "-"
+dashboard-ui-1  | 2025/12/20 20:52:19 [error] 36#36: *54 connect() failed (111: Connection refused) while connecting to upstream, client: 172.18.0.1, server: localhost, request: "GET /api/v1/providers HTTP/1.1", upstream: "http://172.18.0.5:8085/api/v1/providers", host: "localhost:3000"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:52:19 +0000] "GET /api/v1/providers HTTP/1.1" 502 157 "-" "curl/8.5.0" "-"
+dashboard-ui-1  | 2025/12/20 20:55:44 [error] 36#36: *56 connect() failed (111: Connection refused) while connecting to upstream, client: 172.18.0.1, server: localhost, request: "GET /api/v1/providers HTTP/1.1", upstream: "http://172.18.0.5:8085/api/v1/providers", host: "localhost:3000"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:55:44 +0000] "GET /api/v1/providers HTTP/1.1" 502 157 "-" "curl/8.5.0" "-"
+dashboard-ui-1  | 2025/12/20 20:59:57 [error] 36#36: *58 connect() failed (111: Connection refused) while connecting to upstream, client: 172.18.0.1, server: localhost, request: "GET /api/v1/providers HTTP/1.1", upstream: "http://172.18.0.5:8085/api/v1/providers", host: "localhost:3000"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:20:59:57 +0000] "GET /api/v1/providers HTTP/1.1" 502 157 "-" "curl/8.5.0" "-"
+dashboard-ui-1  | 172.18.0.1 - - [20/Dec/2025:21:05:15 +0000] "GET /api/v1/providers HTTP/1.1" 401 23 "-" "curl/8.5.0" "-"

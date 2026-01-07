@@ -12,8 +12,11 @@ import TrafficLogs from './pages/TrafficLogs';
 import SubscribersPage from './pages/Subscribers';
 import CompliancePage from './pages/Compliance';
 import MessagingPage from './pages/Messaging';
-import PricingPage from './pages/Pricing';
 import InteractivePage from './pages/Interactive';
+import ServicesPage from './pages/Services';
+import ProvidersPage from './pages/Providers';
+import PricingPage from './pages/Pricing';
+import DNDPage from './pages/DND';
 
 const App = () => {
   return (
@@ -34,6 +37,10 @@ const App = () => {
           <Route path="/metrics" element={<MetricsPage />} />
           <Route path="/tokens" element={<TokensPage />} />
           <Route path="/interactive" element={<InteractivePage />} />
+          <Route path="/services" element={<ServicesPage />} />
+          <Route path="/providers" element={<ProvidersPage />} />
+          <Route path="/sms-pricing" element={<PricingPage />} />
+          <Route path="/dnd" element={<DNDPage />} />
         </Routes>
       </main>
     </div>

@@ -1,0 +1,93 @@
+=== Starting Messaging Hub ===
+time="2025-12-20T19:08:16+01:00" level=warning msg="/home/solaro/project-catalyst/docker-compose.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+ Image project-catalyst-messaging-hub Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 579B done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from Dockerfile
+#2 transferring dockerfile: 749B done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/golang:1.24-alpine
+#3 DONE 0.6s
+
+#4 [internal] load metadata for gcr.io/distroless/static-debian12:latest
+#4 DONE 0.8s
+
+#5 [internal] load .dockerignore
+#5 transferring context: 2B done
+#5 DONE 0.0s
+
+#6 [stage-1 1/2] FROM gcr.io/distroless/static-debian12:latest@sha256:4b2a093ef4649bccd586625090a3c668b254cfe180dee54f4c94f3e9bd7e381e
+#6 resolve gcr.io/distroless/static-debian12:latest@sha256:4b2a093ef4649bccd586625090a3c668b254cfe180dee54f4c94f3e9bd7e381e 0.0s done
+#6 CACHED
+
+#7 [builder 1/6] FROM docker.io/library/golang:1.24-alpine@sha256:ef75fa8822a4c0fb53a390548b3dc1c39639339ec3373c58f5441117e1ff46ae
+#7 resolve docker.io/library/golang:1.24-alpine@sha256:ef75fa8822a4c0fb53a390548b3dc1c39639339ec3373c58f5441117e1ff46ae 0.0s done
+#7 DONE 0.0s
+
+#8 [internal] load build context
+#8 transferring context: 287.51kB 0.2s done
+#8 DONE 0.2s
+
+#9 [builder 2/6] WORKDIR /workspace
+#9 CACHED
+
+#10 [builder 3/6] RUN apk add --no-cache git ca-certificates tzdata
+#10 CACHED
+
+#11 [builder 4/6] COPY . .
+#11 DONE 2.1s
+
+#12 [builder 5/6] WORKDIR /workspace/services/messaging-hub
+#12 DONE 0.1s
+
+#13 [builder 6/6] RUN CGO_ENABLED=0 go build -mod=vendor -ldflags="-w -s -X main.version=dev -X main.commit=none -X main.buildTime=unknown" -o /out/messaging-hub .
+#13 7.400 # github.com/catalyst/vas/services/messaging-hub/internal/providers/smpp
+#13 7.400 internal/providers/smpp/client.go:39:23: undefined: gosmpp.NewTransceiverSession
+#13 7.400 internal/providers/smpp/client.go:39:52: undefined: gosmpp.NonBlockingConnector
+#13 7.400 internal/providers/smpp/client.go:76:11: submitSM.SourceAddr undefined (type pdu.PDU has no field or method SourceAddr)
+#13 7.400 internal/providers/smpp/client.go:76:33: undefined: data.TONAlphanumeric
+#13 7.400 internal/providers/smpp/client.go:77:11: submitSM.SourceAddr undefined (type pdu.PDU has no field or method SourceAddr)
+#13 7.400 internal/providers/smpp/client.go:77:33: undefined: data.NPIUnknown
+#13 7.400 internal/providers/smpp/client.go:78:11: submitSM.SourceAddr undefined (type pdu.PDU has no field or method SourceAddr)
+#13 7.400 internal/providers/smpp/client.go:81:11: submitSM.DestAddr undefined (type pdu.PDU has no field or method DestAddr)
+#13 7.400 internal/providers/smpp/client.go:81:31: undefined: data.TONInternational
+#13 7.400 internal/providers/smpp/client.go:82:11: submitSM.DestAddr undefined (type pdu.PDU has no field or method DestAddr)
+#13 7.400 internal/providers/smpp/client.go:82:11: too many errors
+#13 ERROR: process "/bin/sh -c CGO_ENABLED=0 go build -mod=vendor -ldflags=\"-w -s -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.buildTime=${BUILD_TIME}\" -o /out/messaging-hub ." did not complete successfully: exit code: 1
+------
+ > [builder 6/6] RUN CGO_ENABLED=0 go build -mod=vendor -ldflags="-w -s -X main.version=dev -X main.commit=none -X main.buildTime=unknown" -o /out/messaging-hub .:
+7.400 internal/providers/smpp/client.go:39:52: undefined: gosmpp.NonBlockingConnector
+7.400 internal/providers/smpp/client.go:76:11: submitSM.SourceAddr undefined (type pdu.PDU has no field or method SourceAddr)
+7.400 internal/providers/smpp/client.go:76:33: undefined: data.TONAlphanumeric
+7.400 internal/providers/smpp/client.go:77:11: submitSM.SourceAddr undefined (type pdu.PDU has no field or method SourceAddr)
+7.400 internal/providers/smpp/client.go:77:33: undefined: data.NPIUnknown
+7.400 internal/providers/smpp/client.go:78:11: submitSM.SourceAddr undefined (type pdu.PDU has no field or method SourceAddr)
+7.400 internal/providers/smpp/client.go:81:11: submitSM.DestAddr undefined (type pdu.PDU has no field or method DestAddr)
+7.400 internal/providers/smpp/client.go:81:31: undefined: data.TONInternational
+7.400 internal/providers/smpp/client.go:82:11: submitSM.DestAddr undefined (type pdu.PDU has no field or method DestAddr)
+7.400 internal/providers/smpp/client.go:82:11: too many errors
+------
+Dockerfile:18
+
+--------------------
+
+  16 |     ARG BUILD_TIME=unknown
+
+  17 |     ENV GOWORK=off
+
+  18 | >>> RUN CGO_ENABLED=0 go build -mod=vendor -ldflags="-w -s -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.buildTime=${BUILD_TIME}" -o /out/messaging-hub .
+
+  19 |     
+
+  20 |     # Final stage
+
+--------------------
+
+failed to solve: process "/bin/sh -c CGO_ENABLED=0 go build -mod=vendor -ldflags=\"-w -s -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.buildTime=${BUILD_TIME}\" -o /out/messaging-hub ." did not complete successfully: exit code: 1
+
+=== Container Status ===
+=== Logs (Last 50) ===
+time="2025-12-20T19:08:35+01:00" level=warning msg="/home/solaro/project-catalyst/docker-compose.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"

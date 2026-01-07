@@ -2,7 +2,7 @@ $ErrorActionPreference = "Stop"
 
 # Configuration
 $User = "solaro"
-$HostName = "102.217.214.64"
+$HostName = "102.217.214.105"
 $JumpHost = "13.43.11.75"
 $KeyPath = "$HOME\Documents\BR\id_rsa"
 $RemoteDir = "~/project-catalyst"
@@ -58,9 +58,14 @@ rm $ArchiveName
 cd project-catalyst
 
 # Check for Docker
-if ! command -v docker &> /dev/null; then
-    echo "Docker not found! Please install Docker on the remote server."
-    exit 1
+echo "Checking Docker..."
+echo "PATH: $PATH"
+if docker --version > /dev/null 2>&1; then
+    echo "Docker found: $(docker --version)"
+else
+    echo "WARNING: Docker command failed. PATH issue?"
+    # Try absolute path fallback if needed, or just proceed and let it fail later
+    # exit 1
 fi
 
 # Deploy

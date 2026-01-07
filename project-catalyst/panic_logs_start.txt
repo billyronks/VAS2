@@ -1,0 +1,6 @@
+messaging-hub-1  | DEBUG: Check 1 - Main Start
+messaging-hub-1  | {"time":"2025-12-20T20:59:47.143425456Z","level":"INFO","msg":"starting messaging-hub","version":"dev","commit":"none","build_time":"unknown"}
+messaging-hub-1  | DEBUG: Check 2 - Logger Init
+messaging-hub-1  | DEBUG: Check 3 - Config Loaded
+messaging-hub-1  | DEBUG: Check 4 - Connecting Dragonfly
+messaging-hub-1  | DEBUG: Check 5 - Dragonfly Connected

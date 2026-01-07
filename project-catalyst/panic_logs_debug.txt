@@ -1,0 +1,1 @@
+messaging-hub-1  | {"time":"2025-12-20T20:55:34.278174018Z","level":"INFO","msg":"starting messaging-hub","version":"dev","commit":"none","build_time":"unknown"}

@@ -1,0 +1,7 @@
+messaging-hub-1  | {"time":"2025-12-20T19:28:22.708531457Z","level":"INFO","msg":"starting messaging-hub","version":"dev","commit":"none","build_time":"unknown"}
+messaging-hub-1  | {"time":"2025-12-20T19:30:36.602703724Z","level":"ERROR","msg":"failed to init seed smpp provider","error":"failed to create session: dial tcp 197.210.3.229:10000: connect: connection timed out"}
+messaging-hub-1  | {"time":"2025-12-20T19:30:36.609600309Z","level":"INFO","msg":"loading dynamic providers","count":0}
+messaging-hub-1  | {"time":"2025-12-20T19:30:36.611479579Z","level":"INFO","msg":"http server listening","addr":":8085"}
+messaging-hub-1  | {"time":"2025-12-20T20:06:38.943330448Z","level":"INFO","msg":"shutting down"}
+messaging-hub-1  | {"time":"2025-12-20T20:06:38.943896688Z","level":"ERROR","msg":"server failed","error":"http: Server closed"}
+messaging-hub-1  | {"time":"2025-12-20T20:06:39.419524946Z","level":"INFO","msg":"starting messaging-hub","version":"dev","commit":"none","build_time":"unknown"}

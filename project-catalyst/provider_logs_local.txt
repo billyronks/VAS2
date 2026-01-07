@@ -1,0 +1,4 @@
+messaging-hub-1  | {"time":"2025-12-20T19:30:36.602703724Z","level":"ERROR","msg":"failed to init seed smpp provider","error":"failed to create session: dial tcp 197.210.3.229:10000: connect: connection timed out"}
+messaging-hub-1  | {"time":"2025-12-20T19:30:36.609600309Z","level":"INFO","msg":"loading dynamic providers","count":0}
+messaging-hub-1  | {"time":"2025-12-20T20:08:54.458733883Z","level":"ERROR","msg":"failed to init seed smpp provider","error":"failed to create session: dial tcp 197.210.3.229:10000: connect: connection timed out"}
+messaging-hub-1  | {"time":"2025-12-20T20:08:54.463624698Z","level":"INFO","msg":"loading dynamic providers","count":1}

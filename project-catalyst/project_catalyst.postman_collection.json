@@ -2,13 +2,361 @@
     "info": {
         "_postman_id": "8b5dfb25-2749-44ac-a039-beb0f31c1cd8",
         "name": "Project Catalyst API",
-        "description": "Collection of API requests for Project Catalyst microservices.\n\n## Usage Tips\n- Ensure your SSH tunnel is active for ports like 8091 (UMH Core), 8096 (OCS).\n- `tenantId` usually comes from the **SDP Core** service.",
-        "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-        "_exporter_id": "34397610"
+        "description": "Comprehensive API collection for Project Catalyst microservices.",
+        "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
     },
     "item": [
         {
-            "name": "UMH Core (SMS)",
+            "name": "SDP Core (Identity)",
+            "item": [
+                {
+                    "name": "Health Check",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "http://localhost:8090/healthz",
+                            "protocol": "http",
+                            "host": [
+                                "localhost"
+                            ],
+                            "port": "8090",
+                            "path": [
+                                "healthz"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "Get Token",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json",
+                                "type": "text"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"apiKey\": \"test-api-key\",\n    \"tenantId\": \"test-tenant-001\"\n}"
+                        },
+                        "url": {
+                            "raw": "http://localhost:8090/api/v1/auth/token",
+                            "protocol": "http",
+                            "host": [
+                                "localhost"
+                            ],
+                            "port": "8090",
+                            "path": [
+                                "api",
+                                "v1",
+                                "auth",
+                                "token"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "Create Tenant",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json",
+                                "type": "text"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"name\": \"Acme Corp\",\n    \"contactEmail\": \"admin@acme.com\"\n}"
+                        },
+                        "url": {
+                            "raw": "http://localhost:8090/api/v1/tenants",
+                            "protocol": "http",
+                            "host": [
+                                "localhost"
+                            ],
+                            "port": "8090",
+                            "path": [
+                                "api",
+                                "v1",
+                                "tenants"
+                            ]
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "name": "Messaging Hub (Public)",
+            "item": [
+                {
+                    "name": "Health Check",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "http://localhost:8095/healthz",
+                            "protocol": "http",
+                            "host": [
+                                "localhost"
+                            ],
+                            "port": "8095",
+                            "path": [
+                                "healthz"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "Submit Message (Unified)",
+                    "request": {
+                        "description": "Send SMS to one or more recipients. Handles Transactional, Promotional, and WhatsApp messages via a single endpoint.",
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json",
+                                "type": "text"
+                            },
+                            {
+                                "key": "Authorization",
+                                "value": "Bearer {{token}}",
+                                "type": "text"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"sender\": \"Catalyst\",\n    \"to\": [\n        \"2348012345678\"\n    ],\n    \"text\": \"Hello World\",\n    \"messageType\": \"transactional\"\n}"
+                        },
+                        "url": {
+                            "raw": "http://localhost:8095/api/v1/messages",
+                            "protocol": "http",
+                            "host": [
+                                "localhost"
+                            ],
+                            "port": "8095",
+                            "path": [
+                                "api",
+                                "v1",
+                                "messages"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "Provider Management",
+                    "item": [
+                        {
+                            "name": "List Providers",
+                            "request": {
+                                "method": "GET",
+                                "header": [
+                                    {
+                                        "key": "Authorization",
+                                        "value": "Bearer {{token}}",
+                                        "type": "text"
+                                    }
+                                ],
+                                "url": {
+                                    "raw": "http://localhost:8095/api/v1/providers",
+                                    "protocol": "http",
+                                    "host": [
+                                        "localhost"
+                                    ],
+                                    "port": "8095",
+                                    "path": [
+                                        "api",
+                                        "v1",
+                                        "providers"
+                                    ]
+                                }
+                            }
+                        },
+                        {
+                            "name": "Register Provider",
+                            "request": {
+                                "method": "POST",
+                                "header": [
+                                    {
+                                        "key": "Content-Type",
+                                        "value": "application/json",
+                                        "type": "text"
+                                    },
+                                    {
+                                        "key": "Authorization",
+                                        "value": "Bearer {{token}}",
+                                        "type": "text"
+                                    }
+                                ],
+                                "body": {
+                                    "mode": "raw",
+                                    "raw": "{\n    \"id\": \"provider-smpp-01\",\n    \"type\": \"smpp\",\n    \"config\": {\n        \"addr\": \"smsc-sim:2775\",\n        \"user\": \"smppclient1\",\n        \"password\": \"password\",\n        \"systemType\": \"\" \n    },\n    \"is_default\": false\n}"
+                                },
+                                "url": {
+                                    "raw": "http://localhost:8095/api/v1/providers",
+                                    "protocol": "http",
+                                    "host": [
+                                        "localhost"
+                                    ],
+                                    "port": "8095",
+                                    "path": [
+                                        "api",
+                                        "v1",
+                                        "providers"
+                                    ]
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "List Message History",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Authorization",
+                                "value": "Bearer {{token}}",
+                                "type": "text"
+                            }
+                        ],
+                        "url": {
+                            "raw": "http://localhost:8095/api/v1/messages",
+                            "protocol": "http",
+                            "host": [
+                                "localhost"
+                            ],
+                            "port": "8095",
+                            "path": [
+                                "api",
+                                "v1",
+                                "messages"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "SMS Pricing",
+                    "item": [
+                        {
+                            "name": "Get SMS Pricing",
+                            "request": {
+                                "method": "GET",
+                                "header": [],
+                                "url": {
+                                    "raw": "http://localhost:8095/api/v1/pricing/sms",
+                                    "protocol": "http",
+                                    "host": [
+                                        "localhost"
+                                    ],
+                                    "port": "8095",
+                                    "path": [
+                                        "api",
+                                        "v1",
+                                        "pricing",
+                                        "sms"
+                                    ]
+                                }
+                            }
+                        },
+                        {
+                            "name": "Update SMS Pricing",
+                            "request": {
+                                "method": "POST",
+                                "header": [
+                                    {
+                                        "key": "Content-Type",
+                                        "value": "application/json",
+                                        "type": "text"
+                                    }
+                                ],
+                                "body": {
+                                    "mode": "raw",
+                                    "raw": "{\n    \"telco\": \"MTN\",\n    \"transactional\": 4.50,\n    \"promotional\": 2.00\n}"
+                                },
+                                "url": {
+                                    "raw": "http://localhost:8095/api/v1/pricing/sms",
+                                    "protocol": "http",
+                                    "host": [
+                                        "localhost"
+                                    ],
+                                    "port": "8095",
+                                    "path": [
+                                        "api",
+                                        "v1",
+                                        "pricing",
+                                        "sms"
+                                    ]
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "DND Compliance",
+                    "item": [
+                        {
+                            "name": "Check DND Status",
+                            "request": {
+                                "method": "GET",
+                                "header": [],
+                                "url": {
+                                    "raw": "http://localhost:8095/api/v1/dnd/2348012345678",
+                                    "protocol": "http",
+                                    "host": [
+                                        "localhost"
+                                    ],
+                                    "port": "8095",
+                                    "path": [
+                                        "api",
+                                        "v1",
+                                        "dnd",
+                                        "2348012345678"
+                                    ]
+                                }
+                            }
+                        },
+                        {
+                            "name": "Sync/Update DND",
+                            "request": {
+                                "method": "POST",
+                                "header": [
+                                    {
+                                        "key": "Content-Type",
+                                        "value": "application/json",
+                                        "type": "text"
+                                    }
+                                ],
+                                "body": {
+                                    "mode": "raw",
+                                    "raw": "{\n    \"msisdn\": \"2348012345678\",\n    \"status\": \"active\",\n    \"action\": \"sync\"\n}"
+                                },
+                                "url": {
+                                    "raw": "http://localhost:8095/api/v1/dnd/sync",
+                                    "protocol": "http",
+                                    "host": [
+                                        "localhost"
+                                    ],
+                                    "port": "8095",
+                                    "path": [
+                                        "api",
+                                        "v1",
+                                        "dnd",
+                                        "sync"
+                                    ]
+                                }
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "UMH Core (Internal)",
             "item": [
                 {
                     "name": "Health Check",
@@ -25,13 +373,11 @@
                             "path": [
                                 "healthz"
                             ]
-                        },
-                        "description": "Simple health check to verify the service is running and reachable.\n\n### Response\nReturns `200 OK` with no body."
-                    },
-                    "response": []
+                        }
+                    }
                 },
                 {
-                    "name": "Submit Message",
+                    "name": "Internal Message Submit",
                     "request": {
                         "method": "POST",
                         "header": [
@@ -43,7 +389,7 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n    \"tenantId\": \"test-tenant-001\",\n    \"channel\": \"sms\",\n    \"destination\": \"+1234567890\",\n    \"payload\": {\n        \"text\": \"Hello from Postman\"\n    }\n}"
+                            "raw": "{\n    \"tenantId\": \"test-tenant-001\",\n    \"channel\": \"sms\",\n    \"destination\": \"+1234567890\",\n    \"payload\": {\n        \"text\": \"Direct to Core\"\n    }\n}"
                         },
                         "url": {
                             "raw": "http://localhost:8091/api/v1/messages",
@@ -57,70 +403,13 @@
                                 "v1",
                                 "messages"
                             ]
-                        },
-                        "description": "Submits a message for delivery.\n\n### Request Body\n\n| Field | Type | Required | Description | Source/Example |\n|---|---|---|---|---|\n| `tenantId` | String | Yes | Unique identifier for the tenant sending the message. | **Source:** Get this from the **SDP Core** `List Tenants` endpoint. <br> **Example:** `tenant-123` |\n| `channel` | String | Yes | The communication channel to use. | **Values:** `sms`, `whatsapp` |\n| `destination` | String | Yes | The recipient's phone number in E.164 format. | **Example:** `+1234567890` |\n| `payload` | Object | Yes | The content of the message. Structure depends on channel. | **SMS:** `{\"text\": \"Hello\"}` |\n| `payload.text` | String | Yes (SMS) | The text body of the SMS. | **Example:** `Your OTP is 1234` |\n\n### Response Body\n\n| Field | Type | Description |\n|---|---|---|\n| `id` | String | Unique ID assigned to the submitted message. |\n| `status` | String | Current status of the message (e.g., `accepted`). |"
-                    },
-                    "response": []
-                },
-                {
-                    "name": "List Routes",
-                    "request": {
-                        "method": "GET",
-                        "header": [],
-                        "url": {
-                            "raw": "http://localhost:8091/api/v1/routes",
-                            "protocol": "http",
-                            "host": [
-                                "localhost"
-                            ],
-                            "port": "8091",
-                            "path": [
-                                "api",
-                                "v1",
-                                "routes"
-                            ]
-                        },
-                        "description": "Lists all configured routing policies.\n\n### Response Body\nReturns an array of route objects:\n\n| Field | Type | Description |\n|---|---|---|\n| `id` | String | Unique ID of the route. |\n| `name` | String | Descriptive name. |\n| `priority` | Integer | Priority level (higher is better). |\n| `criteria` | Object | Conditions for matching messages. |\n| `actions` | Object | Actions to take on match. |"
-                    },
-                    "response": []
-                },
-                {
-                    "name": "Create Route",
-                    "request": {
-                        "method": "POST",
-                        "header": [
-                            {
-                                "key": "Content-Type",
-                                "value": "application/json",
-                                "type": "text"
-                            }
-                        ],
-                        "body": {
-                            "mode": "raw",
-                            "raw": "{\n  \"name\": \"default-sms-route\",\n  \"priority\": 10,\n  \"criteria\": {\n    \"channel\": \"sms\"\n  },\n  \"actions\": {\n    \"provider\": \"mock\"\n  }\n}"
-                        },
-                        "url": {
-                            "raw": "http://localhost:8091/api/v1/routes",
-                            "protocol": "http",
-                            "host": [
-                                "localhost"
-                            ],
-                            "port": "8091",
-                            "path": [
-                                "api",
-                                "v1",
-                                "routes"
-                            ]
-                        },
-                        "description": "Creates a new routing policy.\n\n### Request Body\n\n| Field | Type | Required | Description | Example |\n|---|---|---|---|---|\n| `name` | String | Yes | Descriptive name for the route. | `default-sms` |\n| `priority` | Integer | Yes | Evaluation priority. | `10` |\n| `criteria` | Object | Yes | Match conditions. | `{\"channel\": \"sms\"}` |\n| `actions` | Object | Yes | Routing actions. | `{\"provider\": \"mock\"}` |\n\n### Response Body\nReturns the created route object."
-                    },
-                    "response": []
+                        }
+                    }
                 }
-            ],
-            "description": "The **Unified Messaging Hub (UMH) Core** is the central entry point for messaging.\n\n### Key Responsibilities\n- **Message Ingestion:** Accepts messages from clients via HTTP.\n- **Routing:** Determines the best provider/path for delivery based on configured routes.\n- **Normalization:** Converts messages into a standard format.\n\nUse this service to send SMS/WhatsApp messages that require intelligent routing."
+            ]
         },
         {
-            "name": "Messaging Hub",
+            "name": "Compliance Service",
             "item": [
                 {
                     "name": "Health Check",
@@ -128,65 +417,31 @@
                         "method": "GET",
                         "header": [],
                         "url": {
-                            "raw": "http://localhost:8095/health",
+                            "raw": "http://localhost:8092/healthz",
                             "protocol": "http",
                             "host": [
                                 "localhost"
                             ],
-                            "port": "8095",
+                            "port": "8092",
                             "path": [
-                                "health"
+                                "healthz"
                             ]
-                        },
-                        "description": "Service health check.\n\n### Response\nReturns `200 OK`."
-                    },
-                    "response": []
+                        }
+                    }
                 },
                 {
-                    "name": "Send WhatsApp",
+                    "name": "List Audit Logs",
                     "request": {
-                        "method": "POST",
+                        "method": "GET",
                         "header": [
                             {
-                                "key": "Content-Type",
-                                "value": "application/json",
+                                "key": "Authorization",
+                                "value": "Bearer {{token}}",
                                 "type": "text"
                             }
                         ],
-                        "body": {
-                            "mode": "raw",
-                            "raw": "{\n    \"to\": \"+1234567890\",\n    \"text\": \"Hello WhatsApp\"\n}"
-                        },
                         "url": {
-                            "raw": "http://localhost:8095/api/v1/messages",
-                            "protocol": "http",
-                            "host": [
-                                "localhost"
-                            ],
-                            "port": "8095",
-                            "path": [
-                                "api",
-                                "v1",
-                                "messages"
-                            ]
-                        },
-                        "description": "Directly sends a WhatsApp message via the Messaging Hub (bypassing UMH routing logic).\n\n### Request Body\n\n| Field | Type | Required | Description | Example |\n|---|---|---|---|---|\n| `to` | String | Yes | Recipient phone number. | `+1234567890` |\n| `text` | String | Yes | Message content. | `Hello World` |\n\n### Response Body\nReturns the provider response."
-                    },
-                    "response": []
-                }
-            ],
-            "description": "The **Messaging Hub** manages direct connections to external messaging providers (e.g., WhatsApp Business API, SMPP Gateways).\n\n### Key Responsibilities\n- **Provider Abstraction:** Handles the specifics of each provider's API.\n- **Direct Sending:** Allows bypassing the UMH routing logic for direct provider access.\n\nUse this service to test specific provider integrations directly."
-        },
-        {
-            "name": "Compliance Service",
-            "item": [
-                {
-                    "name": "Search Audits",
-                    "request": {
-                        "method": "GET",
-                        "header": [],
-                        "url": {
-                            "raw": "http://localhost:8092/api/v1/audits?tenantId=test-tenant",
+                            "raw": "http://localhost:8092/api/v1/audit/logs",
                             "protocol": "http",
                             "host": [
                                 "localhost"
@@ -195,50 +450,19 @@
                             "path": [
                                 "api",
                                 "v1",
-                                "audits"
-                            ],
-                            "query": [
-                                {
-                                    "key": "tenantId",
-                                    "value": "test-tenant",
-                                    "description": "Filter by Tenant ID"
-                                }
+                                "audit",
+                                "logs"
                             ]
-                        },
-                        "description": "Search for audit logs.\n\n### Query Parameters\n\n| Param | Description |\n|---|---|\n| `tenantId` | Filter by specific tenant. |\n| `actor` | Filter by the user/system that performed the action. |\n\n### Response Body\nReturns an array of audit records:\n\n| Field | Type | Description |\n|---|---|---|\n| `id` | String | Audit record ID. |\n| `action` | String | The action performed. |\n| `actor` | String | Who performed the action. |\n| `createdAt` | String | Timestamp. |"
-                    },
-                    "response": []
-                },
-                {
-                    "name": "List Templates",
-                    "request": {
-                        "method": "GET",
-                        "header": [],
-                        "url": {
-                            "raw": "http://localhost:8092/api/v1/compliance-templates",
-                            "protocol": "http",
-                            "host": [
-                                "localhost"
-                            ],
-                            "port": "8092",
-                            "path": [
-                                "api",
-                                "v1",
-                                "compliance-templates"
-                            ]
-                        },
-                        "description": "List available compliance templates (e.g., GDPR, TCPA).\n\n### Response Body\nReturns an array of templates:\n\n| Field | Type | Description |\n|---|---|---|\n| `code` | String | Template code (e.g., `gdpr`). |\n| `name` | String | Human-readable name. |\n| `jurisdiction` | String | Applicable region (e.g., `EU`). |\n| `controls` | Array | List of compliance controls. |"
-                    },
-                    "response": []
+                        }
+                    }
                 }
-            ],
-            "description": "The **Compliance Service** ensures all communications adhere to regulatory requirements (e.g., GDPR, TCPA).\n\n### Key Responsibilities\n- **Audit Logging:** Records all message transactions for audit trails.\n- **Template Management:** Manages compliance templates and rules.\n- **Consent Management:** (Future) Tracks user consent/opt-outs."
+            ]
         },
         {
             "name": "Firewall Service",
             "item": [
                 {
-                    "name": "List Policies",
+                    "name": "Get Policies",
                     "request": {
                         "method": "GET",
                         "header": [],
@@ -254,13 +478,46 @@
                                 "v1",
                                 "policies"
                             ]
-                        },
-                        "description": "Lists all firewall policies.\n\n### Response Body\nReturns an array of policies:\n\n| Field | Type | Description |\n|---|---|---|\n| `id` | String | Policy ID. |\n| `name` | String | Policy name. |\n| `enabled` | Boolean | Whether the policy is active. |\n| `rules` | Array | List of firewall rules. |"
-                    },
-                    "response": []
+                        }
+                    }
                 },
                 {
-                    "name": "Check Message",
+                    "name": "Add Policy (Block Spam)",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json",
+                                "type": "text"
+                            },
+                            {
+                                "key": "Authorization",
+                                "value": "Bearer {{token}}",
+                                "type": "text"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"name\": \"Block Spam\",\n    \"type\": \"keyword\",\n    \"rule\": \"spam,lottery\",\n    \"action\": \"block\"\n}"
+                        },
+                        "url": {
+                            "raw": "http://localhost:8093/api/v1/policies",
+                            "protocol": "http",
+                            "host": [
+                                "localhost"
+                            ],
+                            "port": "8093",
+                            "path": [
+                                "api",
+                                "v1",
+                                "policies"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "Check Request",
                     "request": {
                         "method": "POST",
                         "header": [
@@ -272,7 +529,7 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n    \"id\": \"msg-123\",\n    \"sender\": \"+111\",\n    \"recipient\": \"+222\",\n    \"content\": \"test message\",\n    \"client_ip\": \"127.0.0.1\"\n}"
+                            "raw": "{\n    \"content\": \"You won a lottery!\",\n    \"sender\": \"+123456\"\n}"
                         },
                         "url": {
                             "raw": "http://localhost:8093/api/v1/check",
@@ -286,171 +543,13 @@
                                 "v1",
                                 "check"
                             ]
-                        },
-                        "description": "Checks a message against firewall rules to determine if it should be blocked.\n\n### Request Body\n\n| Field | Type | Required | Description |\n|---|---|---|---|\n| `sender` | String | Yes | Sender ID/Number. |\n| `recipient` | String | Yes | Recipient ID/Number. |\n| `content` | String | Yes | Message content to scan. |\n| `client_ip` | String | No | IP address of the sender. |\n\n### Response Body\n\n| Field | Type | Description |\n|---|---|---|\n| `verdict` | String | `allow` or `block`. |\n| `reason` | String | Reason for the verdict. |\n| `rule_id` | String | ID of the matching rule (if any). |"
-                    },
-                    "response": []
-                }
-            ],
-            "description": "The **Firewall Service** protects the platform from malicious or unauthorized traffic.\n\n### Key Responsibilities\n- **Traffic Filtering:** Blocks messages based on IP, sender, or content.\n- **Policy Management:** Defines rules for allowing/blocking traffic.\n- **Incident Reporting:** Logs security incidents."
-        },
-        {
-            "name": "Interactive Gateway",
-            "item": [
-                {
-                    "name": "List Flows",
-                    "request": {
-                        "method": "GET",
-                        "header": [],
-                        "url": {
-                            "raw": "http://localhost:8094/api/v1/flows",
-                            "protocol": "http",
-                            "host": [
-                                "localhost"
-                            ],
-                            "port": "8094",
-                            "path": [
-                                "api",
-                                "v1",
-                                "flows"
-                            ]
-                        },
-                        "description": "Lists all interactive flows.\n\n### Response Body\nReturns an array of flow objects."
-                    },
-                    "response": []
-                },
-                {
-                    "name": "Publish Flow",
-                    "request": {
-                        "method": "POST",
-                        "header": [
-                            {
-                                "key": "Content-Type",
-                                "value": "application/json",
-                                "type": "text"
-                            }
-                        ],
-                        "body": {
-                            "mode": "raw",
-                            "raw": "{\n    \"flowId\": \"flow-123\",\n    \"tenantId\": \"tenant-1\",\n    \"channel\": \"sms\"\n}"
-                        },
-                        "url": {
-                            "raw": "http://localhost:8094/api/v1/flows/publish",
-                            "protocol": "http",
-                            "host": [
-                                "localhost"
-                            ],
-                            "port": "8094",
-                            "path": [
-                                "api",
-                                "v1",
-                                "flows",
-                                "publish"
-                            ]
-                        },
-                        "description": "Publishes a flow and starts a session.\n\n### Request Body\n\n| Field | Type | Required | Description |\n|---|---|---|---|\n| `flowId` | String | Yes | ID of the flow to start. |\n| `tenantId` | String | Yes | Tenant ID. |\n| `channel` | String | Yes | Channel (e.g., `sms`). |\n\n### Response Body\n\n| Field | Type | Description |\n|---|---|---|\n| `sessionId` | String | Unique ID for the new session. |\n| `status` | String | Initial status (e.g., `active`). |"
-                    },
-                    "response": []
-                }
-            ],
-            "description": "The **Interactive Gateway** manages stateful interactions and conversational flows.\n\n### Key Responsibilities\n- **Flow Management:** Defines and executes interactive workflows (e.g., USSD menus, Chatbots).\n- **Session Management:** Tracks user sessions and state."
-        },
-        {
-            "name": "SDP Core",
-            "item": [
-                {
-                    "name": "List Tenants",
-                    "request": {
-                        "method": "GET",
-                        "header": [],
-                        "url": {
-                            "raw": "http://localhost:8090/api/v1/tenants",
-                            "protocol": "http",
-                            "host": [
-                                "localhost"
-                            ],
-                            "port": "8090",
-                            "path": [
-                                "api",
-                                "v1",
-                                "tenants"
-                            ]
-                        },
-                        "description": "Lists all registered tenants.\n\n### Response Body\nReturns an array of tenants:\n\n| Field | Type | Description |\n|---|---|---|\n| `id` | String | **Tenant ID** (Use this in other requests). |\n| `name` | String | Tenant name. |\n| `region` | String | Data region. |\n| `sandbox` | Boolean | Sandbox mode enabled? |"
-                    },
-                    "response": []
-                },
-                {
-                    "name": "Create Tenant",
-                    "request": {
-                        "method": "POST",
-                        "header": [
-                            {
-                                "key": "Content-Type",
-                                "value": "application/json",
-                                "type": "text"
-                            }
-                        ],
-                        "body": {
-                            "mode": "raw",
-                            "raw": "{\n    \"name\": \"New Tenant\",\n    \"region\": \"us-east-1\",\n    \"sandboxEnabled\": true\n}"
-                        },
-                        "url": {
-                            "raw": "http://localhost:8090/api/v1/tenants",
-                            "protocol": "http",
-                            "host": [
-                                "localhost"
-                            ],
-                            "port": "8090",
-                            "path": [
-                                "api",
-                                "v1",
-                                "tenants"
-                            ]
-                        },
-                        "description": "Creates a new tenant.\n\n### Request Body\n\n| Field | Type | Required | Description |\n|---|---|---|---|\n| `name` | String | Yes | Name of the tenant. |\n| `region` | String | Yes | Region code (e.g., `us-east-1`). |\n| `sandboxEnabled` | Boolean | Yes | Enable sandbox mode. |\n\n### Response Body\nReturns the created tenant object, including the generated `id`."
-                    },
-                    "response": []
-                }
-            ],
-            "description": "The **Service Delivery Platform (SDP) Core** is the orchestration engine for the platform.\n\n### Key Responsibilities\n- **Tenant Management:** Manages multi-tenancy, accounts, and configurations.\n- **Service Provisioning:** Handles the lifecycle of services and workflows.\n- **Orchestration:** Coordinates actions across multiple microservices.",
-            "auth": {
-                "type": "bearer",
-                "bearer": [
-                    {
-                        "key": "token",
-                        "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0ZW5hbnRfaWQiOiJ0ZXN0LXRlbmFudCIsInNjb3BlcyI6WyJhZG1pbiJdLCJleHAiOjE3NjQ4NTU5OTN9.mdM9N1YnWGuucLdshDEQj07DwH3rPSy0lQL15GL9Fm8",
-                        "type": "string"
-                    }
-                ]
-            },
-            "event": [
-                {
-                    "listen": "prerequest",
-                    "script": {
-                        "type": "text/javascript",
-                        "packages": {},
-                        "requests": {},
-                        "exec": [
-                            ""
-                        ]
-                    }
-                },
-                {
-                    "listen": "test",
-                    "script": {
-                        "type": "text/javascript",
-                        "packages": {},
-                        "requests": {},
-                        "exec": [
-                            ""
-                        ]
+                        }
                     }
                 }
             ]
         },
         {
-            "name": "OCS",
+            "name": "Workflow Engine",
             "item": [
                 {
                     "name": "Health Check",
@@ -458,33 +557,437 @@
                         "method": "GET",
                         "header": [],
                         "url": {
-                            "raw": "http://localhost:8096/healthz",
+                            "raw": "http://localhost:8097/healthz",
+                            "protocol": "http",
+                            "host": [
+                                "localhost"
+                            ],
+                            "port": "8097",
+                            "path": [
+                                "healthz"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "List Workflows",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Authorization",
+                                "value": "Bearer {{token}}",
+                                "type": "text"
+                            }
+                        ],
+                        "url": {
+                            "raw": "http://localhost:8097/api/v1/workflows",
+                            "protocol": "http",
+                            "host": [
+                                "localhost"
+                            ],
+                            "port": "8097",
+                            "path": [
+                                "api",
+                                "v1",
+                                "workflows"
+                            ]
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "name": "Interactive Gateway (USSD/Voice)",
+            "item": [
+                {
+                    "name": "Health Check",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "http://localhost:8094/healthz",
+                            "protocol": "http",
+                            "host": [
+                                "localhost"
+                            ],
+                            "port": "8094",
+                            "path": [
+                                "healthz"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "USSD Ingress (BR USSD Test)",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json",
+                                "type": "text"
+                            },
+                            {
+                                "key": "X-Provider",
+                                "value": "MTN",
+                                "type": "text",
+                                "description": "Simulated Telco Provider"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"sessionId\": \"sess-telco-001\",\n    \"msisdn\": \"2348012345678\",\n    \"serviceCode\": \"*44004#\",\n    \"input\": \"*44004#\"\n}"
+                        },
+                        "url": {
+                            "raw": "http://localhost:8094/api/v1/ingress/ussd/standard",
+                            "protocol": "http",
+                            "host": [
+                                "localhost"
+                            ],
+                            "port": "8094",
+                            "path": [
+                                "api",
+                                "v1",
+                                "ingress",
+                                "ussd",
+                                "standard"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "USSD Ingress (Invalid Provider)",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json",
+                                "type": "text"
+                            },
+                            {
+                                "key": "X-Provider",
+                                "value": "Vodacom",
+                                "type": "text",
+                                "description": "Unregistered Provider"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"sessionId\": \"sess-telco-002\",\n    \"msisdn\": \"2348012345678\",\n    \"serviceCode\": \"*44004#\",\n    \"input\": \"*44004#\"\n}"
+                        },
+                        "url": {
+                            "raw": "http://localhost:8094/api/v1/ingress/ussd/standard",
+                            "protocol": "http",
+                            "host": [
+                                "localhost"
+                            ],
+                            "port": "8094",
+                            "path": [
+                                "api",
+                                "v1",
+                                "ingress",
+                                "ussd",
+                                "standard"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "USSD Ingress (Unknown Service)",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json",
+                                "type": "text"
+                            },
+                            {
+                                "key": "X-Provider",
+                                "value": "MTN",
+                                "type": "text"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"sessionId\": \"sess-telco-003\",\n    \"msisdn\": \"2348012345678\",\n    \"serviceCode\": \"*999#\",\n    \"input\": \"*999#\"\n}"
+                        },
+                        "url": {
+                            "raw": "http://localhost:8094/api/v1/ingress/ussd/standard",
+                            "protocol": "http",
+                            "host": [
+                                "localhost"
+                            ],
+                            "port": "8094",
+                            "path": [
+                                "api",
+                                "v1",
+                                "ingress",
+                                "ussd",
+                                "standard"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "List Sessions",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Authorization",
+                                "value": "Bearer {{token}}",
+                                "type": "text"
+                            }
+                        ],
+                        "url": {
+                            "raw": "http://localhost:8094/api/v1/sessions",
+                            "protocol": "http",
+                            "host": [
+                                "localhost"
+                            ],
+                            "port": "8094",
+                            "path": [
+                                "api",
+                                "v1",
+                                "sessions"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "Services Registry",
+                    "item": [
+                        {
+                            "name": "List All Services",
+                            "request": {
+                                "method": "GET",
+                                "header": [],
+                                "url": {
+                                    "raw": "http://localhost:8094/api/v1/services",
+                                    "protocol": "http",
+                                    "host": [
+                                        "localhost"
+                                    ],
+                                    "port": "8094",
+                                    "path": [
+                                        "api",
+                                        "v1",
+                                        "services"
+                                    ]
+                                }
+                            }
+                        },
+                        {
+                            "name": "Update Service Config",
+                            "request": {
+                                "method": "PUT",
+                                "header": [
+                                    {
+                                        "key": "Content-Type",
+                                        "value": "application/json",
+                                        "type": "text"
+                                    }
+                                ],
+                                "body": {
+                                    "mode": "raw",
+                                    "raw": "{\n    \"ussdChannel\": \"*555#\",\n    \"ussdProvider\": \"MTN\"\n}"
+                                },
+                                "url": {
+                                    "raw": "http://localhost:8094/api/v1/services/svc-001/ussd",
+                                    "protocol": "http",
+                                    "host": [
+                                        "localhost"
+                                    ],
+                                    "port": "8094",
+                                    "path": [
+                                        "api",
+                                        "v1",
+                                        "services",
+                                        "svc-001",
+                                        "ussd"
+                                    ]
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Flow Management",
+                    "item": [
+                        {
+                            "name": "List Flows",
+                            "request": {
+                                "method": "GET",
+                                "header": [
+                                    {
+                                        "key": "Authorization",
+                                        "value": "Bearer {{token}}",
+                                        "type": "text"
+                                    }
+                                ],
+                                "url": {
+                                    "raw": "http://localhost:8094/api/v1/flows",
+                                    "protocol": "http",
+                                    "host": [
+                                        "localhost"
+                                    ],
+                                    "port": "8094",
+                                    "path": [
+                                        "api",
+                                        "v1",
+                                        "flows"
+                                    ]
+                                }
+                            }
+                        },
+                        {
+                            "name": "Create Flow",
+                            "request": {
+                                "method": "POST",
+                                "header": [
+                                    {
+                                        "key": "Content-Type",
+                                        "value": "application/json",
+                                        "type": "text"
+                                    },
+                                    {
+                                        "key": "Authorization",
+                                        "value": "Bearer {{token}}",
+                                        "type": "text"
+                                    }
+                                ],
+                                "body": {
+                                    "mode": "raw",
+                                    "raw": "{\n    \"name\": \"New Promo Flow\",\n    \"type\": \"visual\",\n    \"version\": \"1.0.0\",\n    \"graph\": {\n        \"startNode\": \"menu-1\",\n        \"nodes\": {\n            \"menu-1\": {\n                \"type\": \"menu\",\n                \"prompt\": \"Select option:\\n1. Info\\n2. Subscribe\",\n                \"options\": {\n                    \"1\": \"node-info\",\n                    \"2\": \"node-sub\"\n                }\n            }\n        }\n    }\n}"
+                                },
+                                "url": {
+                                    "raw": "http://localhost:8094/api/v1/flows",
+                                    "protocol": "http",
+                                    "host": [
+                                        "localhost"
+                                    ],
+                                    "port": "8094",
+                                    "path": [
+                                        "api",
+                                        "v1",
+                                        "flows"
+                                    ]
+                                }
+                            }
+                        },
+                        {
+                            "name": "Publish Flow (Trigger)",
+                            "request": {
+                                "method": "POST",
+                                "header": [
+                                    {
+                                        "key": "Content-Type",
+                                        "value": "application/json",
+                                        "type": "text"
+                                    },
+                                    {
+                                        "key": "Authorization",
+                                        "value": "Bearer {{token}}",
+                                        "type": "text"
+                                    }
+                                ],
+                                "body": {
+                                    "mode": "raw",
+                                    "raw": "{\n    \"flowId\": \"flow-br-ussd-test\",\n    \"tenantId\": \"tenant-1\",\n    \"channel\": \"ussd\"\n}"
+                                },
+                                "url": {
+                                    "raw": "http://localhost:8094/api/v1/flows/publish",
+                                    "protocol": "http",
+                                    "host": [
+                                        "localhost"
+                                    ],
+                                    "port": "8094",
+                                    "path": [
+                                        "api",
+                                        "v1",
+                                        "flows",
+                                        "publish"
+                                    ]
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Get Gateway Stats",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "http://localhost:8094/api/v1/stats",
+                            "protocol": "http",
+                            "host": [
+                                "localhost"
+                            ],
+                            "port": "8094",
+                            "path": [
+                                "api",
+                                "v1",
+                                "stats"
+                            ]
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "name": "OCS (Billing)",
+            "item": [
+                {
+                    "name": "Get Balance",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Authorization",
+                                "value": "Bearer {{token}}",
+                                "type": "text"
+                            }
+                        ],
+                        "url": {
+                            "raw": "http://localhost:8096/api/v1/ocs/balance/test-sub-001",
                             "protocol": "http",
                             "host": [
                                 "localhost"
                             ],
                             "port": "8096",
                             "path": [
-                                "healthz"
+                                "api",
+                                "v1",
+                                "ocs",
+                                "balance",
+                                "test-sub-001"
                             ]
-                        },
-                        "description": "Service health check.\n\n### Response\nReturns `200 OK`."
-                    },
-                    "response": []
+                        }
+                    }
                 },
                 {
-                    "name": "Charge",
+                    "name": "Charge Request",
                     "request": {
                         "method": "POST",
                         "header": [
                             {
                                 "key": "Content-Type",
-                                "value": "application/json"
+                                "value": "application/json",
+                                "type": "text"
+                            },
+                            {
+                                "key": "Authorization",
+                                "value": "Bearer {{token}}",
+                                "type": "text"
                             }
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n    \"subscriber_id\": \"sub-12345\",\n    \"service_type\": \"data\",\n    \"amount\": 100.5,\n    \"unit\": \"bytes\"\n}"
+                            "raw": "{\n    \"subscriber_id\": \"test-sub-001\",\n    \"amount\": 10.00,\n    \"currency\": \"NGN\",\n    \"service_type\": \"voice\",\n    \"unit\": \"minutes\"\n}"
                         },
                         "url": {
                             "raw": "http://localhost:8096/api/v1/ocs/charge",
@@ -499,27 +1002,31 @@
                                 "ocs",
                                 "charge"
                             ]
-                        },
-                        "description": "Performs a direct charge against a subscriber's balance with fraud checking and rating.\n\n### Request Body\n| Field | Type | Required | Description |\n|---|---|---|---|\n| `subscriber_id` | String | Yes | Subscriber identifier |\n| `service_type` | String | Yes | Type of service: `data`, `voice`, `sms`, `vas`, `streaming` |\n| `amount` | Number | Yes | Amount to charge |\n| `unit` | String | Yes | Unit of measurement: `bytes`, `minutes`, `count` |\n| `metadata` | Object | No | Additional metadata |\n\n### Response\n| Field | Type | Description |\n|---|---|---|\n| `transaction_id` | String | Unique transaction identifier |\n| `granted` | Boolean | Whether charge was granted |\n| `amount_charged` | Number | Actual amount charged |\n| `remaining_balance` | Number | Balance after charge |\n| `message` | String | Status message |"
-                    },
-                    "response": []
+                        }
+                    }
                 },
                 {
-                    "name": "Reserve Quota",
+                    "name": "Top Up",
                     "request": {
                         "method": "POST",
                         "header": [
                             {
                                 "key": "Content-Type",
-                                "value": "application/json"
+                                "value": "application/json",
+                                "type": "text"
+                            },
+                            {
+                                "key": "Authorization",
+                                "value": "Bearer {{token}}",
+                                "type": "text"
                             }
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n    \"subscriber_id\": \"sub-12345\",\n    \"service_type\": \"data\",\n    \"amount\": 500,\n    \"unit\": \"bytes\"\n}"
+                            "raw": "{\n    \"subscriber_id\": \"test-sub-001\",\n    \"amount\": 500.00,\n    \"currency\": \"NGN\",\n    \"payment_method\": \"voucher\"\n}"
                         },
                         "url": {
-                            "raw": "http://localhost:8096/api/v1/ocs/reserve",
+                            "raw": "http://localhost:8096/api/v1/ocs/topup",
                             "protocol": "http",
                             "host": [
                                 "localhost"
@@ -529,443 +1036,12 @@
                                 "api",
                                 "v1",
                                 "ocs",
-                                "reserve"
-                            ]
-                        },
-                        "description": "Reserves quota for a subscriber (typically for session-based charging).\n\n### Request Body\n| Field | Type | Required | Description |\n|---|---|---|---|\n| `subscriber_id` | String | Yes | Subscriber identifier |\n| `service_type` | String | Yes | Service type |\n| `amount` | Number | Yes | Amount to reserve |\n| `unit` | String | Yes | Unit of measurement |\n\n### Response\n| Field | Type | Description |\n|---|---|---|\n| `reservation_id` | String | Unique reservation identifier |\n| `granted` | Boolean | Whether reservation was granted |\n| `quota_granted` | Number | Actual quota granted |\n| `valid_until` | String | Expiration timestamp |\n| `message` | String | Status message |"
-                    },
-                    "response": []
-                },
-                {
-                    "name": "Release Quota",
-                    "request": {
-                        "method": "POST",
-                        "header": [
-                            {
-                                "key": "Content-Type",
-                                "value": "application/json"
-                            }
-                        ],
-                        "body": {
-                            "mode": "raw",
-                            "raw": "{\n    \"reservation_id\": \"res-12345\",\n    \"used_amount\": 250\n}"
-                        },
-                        "url": {
-                            "raw": "http://localhost:8096/api/v1/ocs/release",
-                            "protocol": "http",
-                            "host": [
-                                "localhost"
-                            ],
-                            "port": "8096",
-                            "path": [
-                                "api",
-                                "v1",
-                                "ocs",
-                                "release"
-                            ]
-                        },
-                        "description": "Releases a reservation, refunding unused quota.\n\n### Request Body\n| Field | Type | Required | Description |\n|---|---|---|---|\n| `reservation_id` | String | Yes | Reservation identifier |\n| `used_amount` | Number | No | Amount actually used (rest is refunded) |\n\n### Response\n| Field | Type | Description |\n|---|---|---|\n| `success` | Boolean | Operation success status |\n| `refunded_amount` | Number | Amount refunded to balance |\n| `message` | String | Status message |"
-                    },
-                    "response": []
-                },
-                {
-                    "name": "Check Balance",
-                    "request": {
-                        "method": "POST",
-                        "header": [
-                            {
-                                "key": "Content-Type",
-                                "value": "application/json"
-                            }
-                        ],
-                        "body": {
-                            "mode": "raw",
-                            "raw": "{\n    \"subscriber_id\": \"sub-12345\"\n}"
-                        },
-                        "url": {
-                            "raw": "http://localhost:8096/api/v1/ocs/balance/check",
-                            "protocol": "http",
-                            "host": [
-                                "localhost"
-                            ],
-                            "port": "8096",
-                            "path": [
-                                "api",
-                                "v1",
-                                "ocs",
-                                "balance",
-                                "check"
-                            ]
-                        },
-                        "description": "Checks the balance and account details for a subscriber.\n\n### Request Body\n| Field | Type | Required | Description |\n|---|---|---|---|\n| `subscriber_id` | String | Yes | Subscriber identifier |\n\n### Response\n| Field | Type | Description |\n|---|---|---|\n| `account` | Object | Full account details |\n| `account.main_balance` | Number | Main balance amount |\n| `account.bonus_balance` | Number | Bonus balance |\n| `account.buckets` | Array | Array of balance buckets (data, voice, SMS) |\n| `message` | String | Status message |"
-                    },
-                    "response": []
-                },
-                {
-                    "name": "Top Up Balance",
-                    "request": {
-                        "method": "POST",
-                        "header": [
-                            {
-                                "key": "Content-Type",
-                                "value": "application/json"
-                            }
-                        ],
-                        "body": {
-                            "mode": "raw",
-                            "raw": "{\n    \"subscriber_id\": \"sub-12345\",\n    \"amount\": 100.00,\n    \"currency\": \"USD\",\n    \"payment_method\": \"credit_card\"\n}"
-                        },
-                        "url": {
-                            "raw": "http://localhost:8096/api/v1/ocs/balance/topup",
-                            "protocol": "http",
-                            "host": [
-                                "localhost"
-                            ],
-                            "port": "8096",
-                            "path": [
-                                "api",
-                                "v1",
-                                "ocs",
-                                "balance",
                                 "topup"
                             ]
-                        },
-                        "description": "Adds funds to a subscriber's balance.\n\n### Request Body\n| Field | Type | Required | Description |\n|---|---|---|---|\n| `subscriber_id` | String | Yes | Subscriber identifier |\n| `amount` | Number | Yes | Amount to add |\n| `currency` | String | Yes | Currency code (e.g., USD) |\n| `payment_method` | String | No | Payment method used |\n\n### Response\n| Field | Type | Description |\n|---|---|---|\n| `transaction_id` | String | Unique transaction ID |\n| `success` | Boolean | Operation success status |\n| `new_balance` | Number | Balance after top-up |\n| `message` | String | Status message |"
-                    },
-                    "response": []
-                },
-                {
-                    "name": "Transfer Balance",
-                    "request": {
-                        "method": "POST",
-                        "header": [
-                            {
-                                "key": "Content-Type",
-                                "value": "application/json"
-                            }
-                        ],
-                        "body": {
-                            "mode": "raw",
-                            "raw": "{\n    \"from_subscriber_id\": \"sub-12345\",\n    \"to_subscriber_id\": \"sub-67890\",\n    \"amount\": 50.00\n}"
-                        },
-                        "url": {
-                            "raw": "http://localhost:8096/api/v1/ocs/balance/transfer",
-                            "protocol": "http",
-                            "host": [
-                                "localhost"
-                            ],
-                            "port": "8096",
-                            "path": [
-                                "api",
-                                "v1",
-                                "ocs",
-                                "balance",
-                                "transfer"
-                            ]
-                        },
-                        "description": "Transfers balance from one subscriber to another.\n\n### Request Body\n| Field | Type | Required | Description |\n|---|---|---|---|\n| `from_subscriber_id` | String | Yes | Source subscriber |\n| `to_subscriber_id` | String | Yes | Destination subscriber |\n| `amount` | Number | Yes | Amount to transfer |\n\n### Response\n| Field | Type | Description |\n|---|---|---|\n| `success` | Boolean | Operation success status |\n| `message` | String | Status message |"
-                    },
-                    "response": []
-                },
-                {
-                    "name": "Get Balance",
-                    "request": {
-                        "method": "GET",
-                        "header": [],
-                        "url": {
-                            "raw": "http://localhost:8096/api/v1/ocs/balance/sub-12345",
-                            "protocol": "http",
-                            "host": [
-                                "localhost"
-                            ],
-                            "port": "8096",
-                            "path": [
-                                "api",
-                                "v1",
-                                "ocs",
-                                "balance",
-                                "sub-12345"
-                            ]
-                        },
-                        "description": "Retrieves the balance for a subscriber by ID.\n\n### Path Parameters\n| Param | Description |\n|---|---|\n| `subscriberId` | Unique ID of the subscriber |\n\n### Response Body\n| Field | Type | Description |\n|---|---|---|\n| `account_id` | String | Account identifier |\n| `subscriber_id` | String | Subscriber identifier |\n| `main_balance` | Number | Current main balance |\n| `bonus_balance` | Number | Bonus balance |\n| `buckets` | Array | Balance buckets for data, voice, SMS |\n| `currency` | String | Currency code |"
-                    },
-                    "response": []
-                },
-                {
-                    "name": "Get Usage",
-                    "request": {
-                        "method": "GET",
-                        "header": [],
-                        "url": {
-                            "raw": "http://localhost:8096/api/v1/ocs/usage/sub-12345",
-                            "protocol": "http",
-                            "host": [
-                                "localhost"
-                            ],
-                            "port": "8096",
-                            "path": [
-                                "api",
-                                "v1",
-                                "ocs",
-                                "usage",
-                                "sub-12345"
-                            ]
-                        },
-                        "description": "Retrieves usage history and active sessions for a subscriber.\n\n### Path Parameters\n| Param | Description |\n|---|---|\n| `subscriberId` | Unique ID of the subscriber |\n\n### Response Body\n| Field | Type | Description |\n|---|---|---|\n| `subscriber_id` | String | Subscriber identifier |\n| `sessions` | Array | Array of active/recent charging sessions |"
-                    },
-                    "response": []
-                },
-                {
-                    "name": "Get CDRs",
-                    "request": {
-                        "method": "GET",
-                        "header": [],
-                        "url": {
-                            "raw": "http://localhost:8096/api/v1/ocs/cdrs/sub-12345",
-                            "protocol": "http",
-                            "host": [
-                                "localhost"
-                            ],
-                            "port": "8096",
-                            "path": [
-                                "api",
-                                "v1",
-                                "ocs",
-                                "cdrs",
-                                "sub-12345"
-                            ]
-                        },
-                        "description": "Retrieves Call Detail Records (CDRs) for a subscriber.\n\n### Path Parameters\n| Param | Description |\n|---|---|\n| `subscriberId` | Unique ID of the subscriber |\n\n### Response Body\n| Field | Type | Description |\n|---|---|---|\n| `subscriber_id` | String | Subscriber identifier |\n| `cdrs` | Array | Array of CDR records with charging details |"
-                    },
-                    "response": []
-                },
-                {
-                    "name": "Create Rating Rule",
-                    "request": {
-                        "method": "POST",
-                        "header": [
-                            {
-                                "key": "Content-Type",
-                                "value": "application/json"
-                            }
-                        ],
-                        "body": {
-                            "mode": "raw",
-                            "raw": "{\n    \"service_type\": \"data\",\n    \"pricing_model\": \"flat\",\n    \"base_rate\": 0.001,\n    \"currency\": \"USD\",\n    \"priority\": 10,\n    \"ai_enabled\": false\n}"
-                        },
-                        "url": {
-                            "raw": "http://localhost:8096/api/v1/ocs/rating/rule",
-                            "protocol": "http",
-                            "host": [
-                                "localhost"
-                            ],
-                            "port": "8096",
-                            "path": [
-                                "api",
-                                "v1",
-                                "ocs",
-                                "rating",
-                                "rule"
-                            ]
-                        },
-                        "description": "Creates a new rating rule for pricing calculations.\n\n### Request Body\n| Field | Type | Required | Description |\n|---|---|---|---|\n| `service_type` | String | Yes | Service type to rate |\n| `pricing_model` | String | Yes | Model: `flat`, `tiered`, `time_based`, `ai_powered` |\n| `base_rate` | Number | Yes | Base rate for the service |\n| `currency` | String | Yes | Currency code |\n| `tier_rates` | Array | No | Tiered pricing rates |\n| `time_of_day_rates` | Array | No | Time-based rates |\n| `priority` | Number | No | Rule priority |\n| `ai_enabled` | Boolean | No | Enable AI pricing |\n\n### Response\nReturns the created rating rule object with generated `rule_id`."
-                    },
-                    "response": []
-                },
-                {
-                    "name": "Calculate Rate",
-                    "request": {
-                        "method": "GET",
-                        "header": [
-                            {
-                                "key": "Content-Type",
-                                "value": "application/json"
-                            }
-                        ],
-                        "url": {
-                            "raw": "http://localhost:8096/api/v1/ocs/rating/calculate?service_type=data&amount=1000&subscriber_id=sub-12345",
-                            "protocol": "http",
-                            "host": [
-                                "localhost"
-                            ],
-                            "port": "8096",
-                            "path": [
-                                "api",
-                                "v1",
-                                "ocs",
-                                "rating",
-                                "calculate"
-                            ],
-                            "query": [
-                                {
-                                    "key": "service_type",
-                                    "value": "data"
-                                },
-                                {
-                                    "key": "amount",
-                                    "value": "1000"
-                                },
-                                {
-                                    "key": "subscriber_id",
-                                    "value": "sub-12345"
-                                }
-                            ]
-                        },
-                        "description": "Calculates the rate for a given usage amount.\n\n### Query Parameters\n| Param | Type | Required | Description |\n|---|---|---|---|\n| `service_type` | String | Yes | Service type |\n| `amount` | Number | Yes | Usage amount |\n| `subscriber_id` | String | No | Subscriber (for personalized rates) |\n\n### Response\n| Field | Type | Description |\n|---|---|---|\n| `base_amount` | Number | Base charged amount |\n| `tax_amount` | Number | Tax amount |\n| `total_amount` | Number | Total charge |\n| `currency` | String | Currency code |"
-                    },
-                    "response": []
-                },
-                {
-                    "name": "Start Session",
-                    "request": {
-                        "method": "POST",
-                        "header": [
-                            {
-                                "key": "Content-Type",
-                                "value": "application/json"
-                            }
-                        ],
-                        "body": {
-                            "mode": "raw",
-                            "raw": "{\n    \"subscriber_id\": \"sub-12345\",\n    \"service_type\": \"data\",\n    \"requested_quota\": 1000\n}"
-                        },
-                        "url": {
-                            "raw": "http://localhost:8096/api/v1/ocs/session/start",
-                            "protocol": "http",
-                            "host": [
-                                "localhost"
-                            ],
-                            "port": "8096",
-                            "path": [
-                                "api",
-                                "v1",
-                                "ocs",
-                                "session",
-                                "start"
-                            ]
-                        },
-                        "description": "Starts a new charging session (for session-based services like data or voice).\n\n### Request Body\n| Field | Type | Required | Description |\n|---|---|---|---|\n| `subscriber_id` | String | Yes | Subscriber identifier |\n| `service_type` | String | Yes | Service type |\n| `requested_quota` | Number | No | Initial quota request |\n\n### Response\n| Field | Type | Description |\n|---|---|---|\n| `session_id` | String | Unique session identifier |\n| `quota_granted` | Number | Granted quota |\n| `valid_until` | String | Quota expiration |\n| `status` | String | Session status |"
-                    },
-                    "response": []
-                },
-                {
-                    "name": "Update Session",
-                    "request": {
-                        "method": "POST",
-                        "header": [
-                            {
-                                "key": "Content-Type",
-                                "value": "application/json"
-                            }
-                        ],
-                        "body": {
-                            "mode": "raw",
-                            "raw": "{\n    \"session_id\": \"sess-12345\",\n    \"used_quota\": 500,\n    \"requested_quota\": 1000\n}"
-                        },
-                        "url": {
-                            "raw": "http://localhost:8096/api/v1/ocs/session/update",
-                            "protocol": "http",
-                            "host": [
-                                "localhost"
-                            ],
-                            "port": "8096",
-                            "path": [
-                                "api",
-                                "v1",
-                                "ocs",
-                                "session",
-                                "update"
-                            ]
-                        },
-                        "description": "Updates an active session (reports usage and requests more quota).\n\n### Request Body\n| Field | Type | Required | Description |\n|---|---|---|---|\n| `session_id` | String | Yes | Session identifier |\n| `used_quota` | Number | No | Quota used since last update |\n| `requested_quota` | Number | No | Additional quota requested |\n\n### Response\n| Field | Type | Description |\n|---|---|---|\n| `quota_granted` | Number | Additional quota granted |\n| `remaining_quota` | Number | Remaining quota |\n| `status` | String | Session status |"
-                    },
-                    "response": []
-                },
-                {
-                    "name": "Terminate Session",
-                    "request": {
-                        "method": "POST",
-                        "header": [
-                            {
-                                "key": "Content-Type",
-                                "value": "application/json"
-                            }
-                        ],
-                        "body": {
-                            "mode": "raw",
-                            "raw": "{\n    \"session_id\": \"sess-12345\",\n    \"final_usage\": 750\n}"
-                        },
-                        "url": {
-                            "raw": "http://localhost:8096/api/v1/ocs/session/terminate",
-                            "protocol": "http",
-                            "host": [
-                                "localhost"
-                            ],
-                            "port": "8096",
-                            "path": [
-                                "api",
-                                "v1",
-                                "ocs",
-                                "session",
-                                "terminate"
-                            ]
-                        },
-                        "description": "Terminates a charging session and finalizes billing.\n\n### Request Body\n| Field | Type | Required | Description |\n|---|---|---|---|\n| `session_id` | String | Yes | Session identifier |\n| `final_usage` | Number | No | Final usage amount |\n\n### Response\n| Field | Type | Description |\n|---|---|---|\n| `total_charged` | Number | Total amount charged |\n| `final_balance` | Number | Balance after session |\n| `status` | String | Final session status |"
-                    },
-                    "response": []
-                },
-                {
-                    "name": "Check Fraud",
-                    "request": {
-                        "method": "GET",
-                        "header": [],
-                        "url": {
-                            "raw": "http://localhost:8096/api/v1/ocs/fraud/check/sub-12345",
-                            "protocol": "http",
-                            "host": [
-                                "localhost"
-                            ],
-                            "port": "8096",
-                            "path": [
-                                "api",
-                                "v1",
-                                "ocs",
-                                "fraud",
-                                "check",
-                                "sub-12345"
-                            ]
-                        },
-                        "description": "Performs fraud risk analysis for a subscriber.\n\n### Path Parameters\n| Param | Description |\n|---|---|\n| `subscriberId` | Unique ID of the subscriber |\n\n### Response Body\n| Field | Type | Description |\n|---|---|---|\n| `subscriber_id` | String | Subscriber identifier |\n| `is_fraudulent` | Boolean | Fraud detected |\n| `risk_score` | Number | Risk score (0-1) |\n| `reasons` | Array | Reasons for fraud detection |\n| `recommended_action` | String | Recommended action |"
-                    },
-                    "response": []
-                },
-                {
-                    "name": "Predict Balance Depletion",
-                    "request": {
-                        "method": "GET",
-                        "header": [],
-                        "url": {
-                            "raw": "http://localhost:8096/api/v1/ocs/predict/depletion/sub-12345",
-                            "protocol": "http",
-                            "host": [
-                                "localhost"
-                            ],
-                            "port": "8096",
-                            "path": [
-                                "api",
-                                "v1",
-                                "ocs",
-                                "predict",
-                                "depletion",
-                                "sub-12345"
-                            ]
-                        },
-                        "description": "Predicts when a subscriber's balance will be depleted based on usage patterns.\n\n### Path Parameters\n| Param | Description |\n|---|---|\n| `subscriberId` | Unique ID of the subscriber |\n\n### Response Body\n| Field | Type | Description |\n|---|---|---|\n| `subscriber_id` | String | Subscriber identifier |\n| `current_balance` | Number | Current balance |\n| `predicted_depletion` | String | Predicted depletion date |\n| `days_remaining` | Number | Estimated days remaining |\n| `recommended_topup` | Number | Recommended top-up amount |\n| `confidence` | Number | Prediction confidence (0-1) |"
-                    },
-                    "response": []
+                        }
+                    }
                 }
-            ],
-            "description": "The **Online Charging System (OCS)** handles real-time billing, balance management, and charging.\n\n### Key Responsibilities\n- **Balance Management:** Tracks user balances and quotas. \n- **Rating:** Calculates costs for services and events.\n- **Charging:** Deducts funds in real-time.\n- **Fraud Detection:** Monitors unusual patterns.\n- **Session Management:** Manages charging sessions."
+            ]
         }
     ]
 }

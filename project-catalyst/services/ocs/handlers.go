@@ -56,6 +56,18 @@ func (s *OCSService) handleCharge(c *gin.Context) {
 	}
 
 	// Check and deduct balance
+	account, err := s.balanceManager.GetBalance(c.Request.Context(), req.SubscriberID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to retrieve balance"})
+		return
+	}
+
+	// 1. Currency Check
+	if account.Currency != req.Currency {
+		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("currency mismatch: expected %s, got %s", account.Currency, req.Currency)})
+		return
+	}
+
 	sufficient, balance, err := s.balanceManager.CheckBalance(c.Request.Context(), req.SubscriberID, rateResp.TotalAmount)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "balance check failed"})

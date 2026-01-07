@@ -10,6 +10,7 @@ import (
 	"sync"
 	"syscall"
 
+	"github.com/project-catalyst/pkg/auth"
 	"github.com/catalyst/vas/services/workflow-engine/internal/executor"
 	"github.com/project-catalyst/pkg/config"
 	"github.com/project-catalyst/pkg/logging"
@@ -39,8 +40,41 @@ func main() {
 	})
 	engine.Start(ctx)
 
+	// Initialize Auth Validator
+	authValidator := auth.Validator{
+		Issuer:    cfg.JWTIssuer,
+		Audiences: cfg.AllowedAudiences,
+		Secret:    []byte(cfg.JWTSecret),
+	}
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+
+	// API Mux for protected routes
+	apiMux := http.NewServeMux()
+	// Mount Workflow API handlers here if they were separate, but currently everything is likely on main mux?
+	// The current code didn't show API routes explicitly in main.go, likely they are not yet implemented or obscured?
+	// Wait, the main.go I viewed only has /healthz and starts the engine.
+	// It doesn't seem to have other HTTP routes yet!
+	// "httpServer := server.NewHTTPServer(mux, ...)"
+	
+	// Postman shows `/api/v1/workflows`. If that exists, it must be added.
+	// If it's missing from code, I should add a stub or just wrap the mux.
+	
+	// Assuming routes will be added later or are in another package I missed imports for?
+	// Looking at main.go again...
+	// It only has /healthz!
+	// "mux.HandleFunc("/healthz"..."
+	
+	// The user expects `/api/v1/workflows`.
+	// I should probably add the stub for it and protect it.
+	
+	apiMux.HandleFunc("/api/v1/workflows", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"workflows": []}`))
+	})
+	
+	mux.Handle("/api/v1/", authValidator.Middleware(apiMux))
 
 	tlsConfig := loadTLSConfig(cfg)
 	httpServer := server.NewHTTPServer(mux, addrFromPort(cfg.HTTPPort), &server.Config{TLSConfig: tlsConfig})

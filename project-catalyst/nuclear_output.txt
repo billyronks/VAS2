@@ -1,0 +1,204 @@
+=== Stopping sdp-core ===
+time="2025-12-19T21:52:32+01:00" level=warning msg="/home/solaro/project-catalyst/docker-compose.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+ Container project-catalyst-sdp-core-1 Stopping 
+ Container project-catalyst-sdp-core-1 Stopped 
+=== Removing sdp-core container ===
+time="2025-12-19T21:52:33+01:00" level=warning msg="/home/solaro/project-catalyst/docker-compose.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+Going to remove project-catalyst-sdp-core-1
+ Container project-catalyst-sdp-core-1 Removing 
+ Container project-catalyst-sdp-core-1 Removed 
+=== Removing sdp-core image ===
+Untagged: project-catalyst-sdp-core:latest
+Deleted: sha256:ac37cf086dd010f71332cf8c5f7fdbe1ec31b318f1942987b89d8d6f041958b8
+=== Rebuilding sdp-core (Nuclear) ===
+time="2025-12-19T21:52:33+01:00" level=warning msg="/home/solaro/project-catalyst/docker-compose.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+ Image project-catalyst-sdp-core Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 578B done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from Dockerfile
+#2 transferring dockerfile: 1.10kB done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for gcr.io/distroless/static-debian12:nonroot
+#3 ...
+
+#4 [internal] load metadata for docker.io/library/golang:1.24-alpine
+#4 DONE 0.7s
+
+#3 [internal] load metadata for gcr.io/distroless/static-debian12:nonroot
+#3 DONE 0.7s
+
+#5 [internal] load .dockerignore
+#5 transferring context: 2B done
+#5 DONE 0.0s
+
+#6 [internal] load build context
+#6 DONE 0.0s
+
+#7 [stage-1 1/4] FROM gcr.io/distroless/static-debian12:nonroot@sha256:2b7c93f6d6648c11f0e80a48558c8f77885eb0445213b8e69a6a0d7c89fc6ae4
+#7 resolve gcr.io/distroless/static-debian12:nonroot@sha256:2b7c93f6d6648c11f0e80a48558c8f77885eb0445213b8e69a6a0d7c89fc6ae4 0.0s done
+#7 CACHED
+
+#8 [builder 1/6] FROM docker.io/library/golang:1.24-alpine@sha256:ef75fa8822a4c0fb53a390548b3dc1c39639339ec3373c58f5441117e1ff46ae
+#8 resolve docker.io/library/golang:1.24-alpine@sha256:ef75fa8822a4c0fb53a390548b3dc1c39639339ec3373c58f5441117e1ff46ae 0.0s done
+#8 DONE 0.0s
+
+#9 [builder 2/6] WORKDIR /workspace
+#9 CACHED
+
+#6 [internal] load build context
+#6 transferring context: 286.38kB 0.2s done
+#6 DONE 0.2s
+
+#10 [builder 3/6] RUN apk add --no-cache git ca-certificates tzdata
+#10 1.524 ( 1/14) Installing brotli-libs (1.2.0-r0)
+#10 1.629 ( 2/14) Installing c-ares (1.34.6-r0)
+#10 1.715 ( 3/14) Installing libunistring (1.4.1-r0)
+#10 1.817 ( 4/14) Installing libidn2 (2.3.8-r0)
+#10 1.906 ( 5/14) Installing nghttp2-libs (1.68.0-r0)
+#10 1.991 ( 6/14) Installing nghttp3 (1.13.1-r0)
+#10 2.082 ( 7/14) Installing libpsl (0.21.5-r3)
+#10 2.164 ( 8/14) Installing zstd-libs (1.5.7-r2)
+#10 2.260 ( 9/14) Installing libcurl (8.17.0-r1)
+#10 2.357 (10/14) Installing libexpat (2.7.3-r0)
+#10 2.444 (11/14) Installing pcre2 (10.47-r0)
+#10 2.542 (12/14) Installing git (2.52.0-r0)
+#10 2.729 (13/14) Installing git-init-template (2.52.0-r0)
+#10 2.821 (14/14) Installing tzdata (2025c-r0)
+#10 2.960 Executing busybox-1.37.0-r30.trigger
+#10 2.979 OK: 21.0 MiB in 31 packages
+#10 DONE 3.1s
+
+#11 [builder 4/6] COPY . .
+#11 DONE 2.1s
+
+#12 [builder 5/6] RUN go mod download
+#12 DONE 30.9s
+
+#13 [builder 6/6] RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64   go build -a -installsuffix cgo   -ldflags="-w -s -X main.Version=dev -X main.Commit=unknown -X main.BuildTime=unknown"   -o /out/sdp-core   ./services/sdp-core
+#13 15.23 # github.com/project-catalyst/services/sdp-core
+#13 15.23 services/sdp-core/main.go:83:1: syntax error: non-declaration statement outside function body
+#13 ERROR: process "/bin/sh -c CGO_ENABLED=0 GOOS=linux GOARCH=amd64   go build -a -installsuffix cgo   -ldflags=\"-w -s -X main.Version=${VERSION} -X main.Commit=${COMMIT} -X main.BuildTime=${BUILD_TIME}\"   -o /out/sdp-core   ./services/sdp-core" did not complete successfully: exit code: 1
+------
+ > [builder 6/6] RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64   go build -a -installsuffix cgo   -ldflags="-w -s -X main.Version=dev -X main.Commit=unknown -X main.BuildTime=unknown"   -o /out/sdp-core   ./services/sdp-core:
+15.23 # github.com/project-catalyst/services/sdp-core
+15.23 services/sdp-core/main.go:83:1: syntax error: non-declaration statement outside function body
+------
+Dockerfile:14
+
+--------------------
+
+  13 |     
+
+  14 | >>> RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+
+  15 | >>>   go build -a -installsuffix cgo \
+
+  16 | >>>   -ldflags="-w -s -X main.Version=${VERSION} -X main.Commit=${COMMIT} -X main.BuildTime=${BUILD_TIME}" \
+
+  17 | >>>   -o /out/sdp-core \
+
+  18 | >>>   ./services/sdp-core
+
+  19 |     
+
+--------------------
+
+failed to solve: process "/bin/sh -c CGO_ENABLED=0 GOOS=linux GOARCH=amd64   go build -a -installsuffix cgo   -ldflags=\"-w -s -X main.Version=${VERSION} -X main.Commit=${COMMIT} -X main.BuildTime=${BUILD_TIME}\"   -o /out/sdp-core   ./services/sdp-core" did not complete successfully: exit code: 1
+
+=== Starting sdp-core ===
+time="2025-12-19T21:53:26+01:00" level=warning msg="/home/solaro/project-catalyst/docker-compose.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+ Image project-catalyst-sdp-core Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 554B done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from Dockerfile
+#2 transferring dockerfile: 1.10kB done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/golang:1.24-alpine
+#3 DONE 0.6s
+
+#4 [internal] load metadata for gcr.io/distroless/static-debian12:nonroot
+#4 DONE 0.7s
+
+#5 [internal] load .dockerignore
+#5 transferring context:
+#5 transferring context: 2B done
+#5 DONE 0.0s
+
+#6 [stage-1 1/4] FROM gcr.io/distroless/static-debian12:nonroot@sha256:2b7c93f6d6648c11f0e80a48558c8f77885eb0445213b8e69a6a0d7c89fc6ae4
+#6 resolve gcr.io/distroless/static-debian12:nonroot@sha256:2b7c93f6d6648c11f0e80a48558c8f77885eb0445213b8e69a6a0d7c89fc6ae4 0.0s done
+#6 DONE 0.0s
+
+#7 [builder 1/6] FROM docker.io/library/golang:1.24-alpine@sha256:ef75fa8822a4c0fb53a390548b3dc1c39639339ec3373c58f5441117e1ff46ae
+#7 resolve docker.io/library/golang:1.24-alpine@sha256:ef75fa8822a4c0fb53a390548b3dc1c39639339ec3373c58f5441117e1ff46ae 0.0s done
+#7 DONE 0.0s
+
+#8 [internal] load build context
+#8 transferring context: 285.51kB 0.2s done
+#8 DONE 0.2s
+
+#9 [builder 2/6] WORKDIR /workspace
+#9 CACHED
+
+#10 [builder 3/6] RUN apk add --no-cache git ca-certificates tzdata
+#10 CACHED
+
+#11 [builder 4/6] COPY . .
+#11 DONE 2.1s
+
+#12 [builder 5/6] RUN go mod download
+#12 DONE 31.1s
+
+#13 [builder 6/6] RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64   go build -a -installsuffix cgo   -ldflags="-w -s -X main.Version=dev -X main.Commit=unknown -X main.BuildTime=unknown"   -o /out/sdp-core   ./services/sdp-core
+#13 15.19 # github.com/project-catalyst/services/sdp-core
+#13 15.19 services/sdp-core/main.go:83:1: syntax error: non-declaration statement outside function body
+#13 ERROR: process "/bin/sh -c CGO_ENABLED=0 GOOS=linux GOARCH=amd64   go build -a -installsuffix cgo   -ldflags=\"-w -s -X main.Version=${VERSION} -X main.Commit=${COMMIT} -X main.BuildTime=${BUILD_TIME}\"   -o /out/sdp-core   ./services/sdp-core" did not complete successfully: exit code: 1
+------
+ > [builder 6/6] RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64   go build -a -installsuffix cgo   -ldflags="-w -s -X main.Version=dev -X main.Commit=unknown -X main.BuildTime=unknown"   -o /out/sdp-core   ./services/sdp-core:
+15.19 # github.com/project-catalyst/services/sdp-core
+15.19 services/sdp-core/main.go:83:1: syntax error: non-declaration statement outside function body
+------
+Dockerfile:14
+
+--------------------
+
+  13 |     
+
+  14 | >>> RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+
+  15 | >>>   go build -a -installsuffix cgo \
+
+  16 | >>>   -ldflags="-w -s -X main.Version=${VERSION} -X main.Commit=${COMMIT} -X main.BuildTime=${BUILD_TIME}" \
+
+  17 | >>>   -o /out/sdp-core \
+
+  18 | >>>   ./services/sdp-core
+
+  19 |     
+
+--------------------
+
+failed to solve: process "/bin/sh -c CGO_ENABLED=0 GOOS=linux GOARCH=amd64   go build -a -installsuffix cgo   -ldflags=\"-w -s -X main.Version=${VERSION} -X main.Commit=${COMMIT} -X main.BuildTime=${BUILD_TIME}\"   -o /out/sdp-core   ./services/sdp-core" did not complete successfully: exit code: 1
+
+Waiting for startup (10s)...
+=== Logs ===
+time="2025-12-19T21:54:27+01:00" level=warning msg="/home/solaro/project-catalyst/docker-compose.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+=== API Check ===
+* Host localhost:8090 was resolved.
+* IPv6: ::1
+* IPv4: 127.0.0.1
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0*   Trying [::1]:8090...
+* connect to ::1 port 8090 from ::1 port 45626 failed: Connection refused
+*   Trying 127.0.0.1:8090...
+* connect to 127.0.0.1 port 8090 from 127.0.0.1 port 56400 failed: Connection refused
+* Failed to connect to localhost port 8090 after 1 ms: Couldn't connect to server
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0
+* Closing connection
+curl: (7) Failed to connect to localhost port 8090 after 1 ms: Couldn't connect to server

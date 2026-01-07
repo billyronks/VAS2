@@ -1,0 +1,29 @@
+# Ignore workspace files that interfere with module resolution
+go.work
+go.work.sum
+
+# Ignore build artifacts
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Ignore test binaries
+*.test
+
+# Ignore output
+bin/
+dist/
+vendor/
+
+# Ignore IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Ignore logs and debug files
+*.log
+*.txt
+*.json.bak

@@ -1,0 +1,21 @@
+=== Seeding Service 44004 ===
+{
+  acknowledged: true,
+  insertedId: ObjectId('6945bdab1e1dedf64d3b9925'),
+  matchedCount: 0,
+  modifiedCount: 0,
+  upsertedCount: 1
+}
+=== Verifying Data ===
+[
+  {
+    _id: ObjectId('6945b9061e1dedf64d3b9669'),
+    service_code: '44004',
+    created_at: ISODate('2025-12-19T20:43:50.361Z'),
+    description: 'Standard SMS Service',
+    name: 'Default Service',
+    provider: 'http',
+    status: 'active',
+    updated_at: ISODate('2025-12-19T20:43:50.361Z')
+  }
+]

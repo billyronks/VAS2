@@ -14,6 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/project-catalyst/pkg/database/dragonfly"
 	"github.com/project-catalyst/pkg/database/yugabyte"
+	"github.com/project-catalyst/pkg/auth"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/health"
@@ -49,6 +50,8 @@ type Config struct {
 	Region       string
 	Yugabyte     yugabyte.Config
 	Dragonfly    dragonfly.Config
+	JWTSecret    string
+	JWTIssuer    string
 }
 
 func main() {
@@ -114,6 +117,8 @@ func loadConfig() *Config {
 		Dragonfly: dragonfly.Config{
 			Addrs: []string{getEnv("DBAAS_DRAGONFLY_ADDR", "dragonfly:6379")},
 		},
+		JWTSecret: getEnv("OCS_JWT_SECRET", ""),
+		JWTIssuer: getEnv("OCS_JWT_ISSUER", "sdp-core"),
 	}
 }
 
@@ -190,6 +195,19 @@ func (s *OCSService) startHTTPServer() {
 
 	// API routes
 	v1 := router.Group("/api/v1/ocs")
+	
+	// Initialize Auth Validator
+	if s.config.JWTSecret != "" {
+		authVal := auth.Validator{
+			Secret: []byte(s.config.JWTSecret),
+			Issuer: s.config.JWTIssuer,
+		}
+		v1.Use(authMiddleware(authVal))
+	} else {
+		// Log warning if running insecurely
+		fmt.Println("WARNING: OCS running without JWT Secret! Endpoints are unsecured.")
+	}
+
 	{
 		// Charging endpoints
 		v1.POST("/charge", s.handleCharge)
@@ -303,4 +321,34 @@ func (s *OCSService) WaitForShutdown() {
 // Helper to create network listener
 func getListener(addr string) (net.Listener, error) {
 	return net.Listen("tcp", addr)
+}
+
+func authMiddleware(v auth.Validator) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		authHeader := c.GetHeader("Authorization")
+		if authHeader == "" {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "missing authorization header"})
+			return
+		}
+
+		token := ""
+		if len(authHeader) > 7 && authHeader[:7] == "Bearer " {
+			token = authHeader[7:]
+		} else {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid bearer token format"})
+			return
+		}
+
+		claims, err := v.ValidateToken(c.Request.Context(), token)
+		if err != nil {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid token"})
+			return
+		}
+
+		c.Set("claims", claims)
+		// Also set tenant_id for easy access if needed
+		c.Set("tenant_id", claims.TenantID)
+		
+		c.Next()
+	}
 }
