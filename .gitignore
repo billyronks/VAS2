@@ -52,5 +52,12 @@ secret.json
 *.tar.gz
 *.zip
 
+# Project Catalyst - Large Files
+project-catalyst/catalyst-deploy.tar.gz
+project-catalyst/services/*/ocs
+project-catalyst/services/firewall-service/firewall-service
+project-catalyst/services/gateway/gateway
+project-catalyst/bin/*
+
 # Local Binaries
 catalyst-deploy
