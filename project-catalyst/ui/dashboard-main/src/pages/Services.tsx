@@ -26,11 +26,24 @@ export default function ServicesPage() {
         telcos: [] as string[]
     });
 
-    const AVAILABLE_TELCOS = ['MTN', 'Airtel', 'Glo', '9Mobile'];
+    const [availableOperators, setAvailableOperators] = useState<{ id: string; name: string }[]>([]);
 
     useEffect(() => {
         fetchServices();
+        fetchOperators();
     }, []);
+
+    const fetchOperators = async () => {
+        try {
+            const res = await fetch('/api/v1/operators');
+            if (res.ok) {
+                const data = await res.json();
+                setAvailableOperators(data || []);
+            }
+        } catch (err) {
+            console.error('Failed to fetch operators:', err);
+        }
+    };
 
     const fetchServices = async () => {
         try {
@@ -41,7 +54,7 @@ export default function ServicesPage() {
                     id: svc.serviceCode,
                     name: svc.name,
                     shortcode: svc.serviceCode,
-                    telcos: ['MTN', 'Airtel', 'Glo', '9Mobile'], // Mock/Default
+                    telcos: svc.telcos || [],
                     tenantId: 'default',
                     createdAt: new Date().toISOString(), // Mock
                     flowId: '',
@@ -261,15 +274,16 @@ export default function ServicesPage() {
                                 <div className="form-group">
                                     <label style={{ marginBottom: '0.5rem', display: 'block' }}>Supported Networks</label>
                                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
-                                        {AVAILABLE_TELCOS.map(telco => (
-                                            <label key={telco} style={{ display: 'flex', alignItems: 'center', cursor: 'pointer', padding: '0.5rem', background: 'rgba(255,255,255,0.05)', borderRadius: '4px' }}>
+                                        {availableOperators.map(op => (
+                                            <label key={op.id} style={{ display: 'flex', alignItems: 'center', cursor: 'pointer', padding: '0.5rem', background: 'rgba(255,255,255,0.05)', borderRadius: '4px' }}>
                                                 <input
-                                                    type="checkbox"
-                                                    checked={formData.telcos.includes(telco)}
-                                                    onChange={() => toggleTelco(telco)}
+                                                    type="radio"
+                                                    name="operator"
+                                                    checked={formData.telcos.includes(op.name)}
+                                                    onChange={() => setFormData({ ...formData, telcos: [op.name] })}
                                                     style={{ marginRight: '0.5rem' }}
                                                 />
-                                                {telco}
+                                                {op.name}
                                             </label>
                                         ))}
                                     </div>

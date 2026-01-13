@@ -20,6 +20,28 @@ services:
     volumes:
       - dragonfly_data:/data
 
+  redpanda:
+    image: redpandadata/redpanda:latest
+    command:
+      - redpanda
+      - start
+      - --smp=1
+      - --memory=1G
+      - --reserve-memory=0M
+      - --overprovisioned
+      - --node-id=0
+      - --check=false
+      - --kafka-addr=PLAINTEXT://0.0.0.0:9092,OUTSIDE://0.0.0.0:9094
+      - --advertise-kafka-addr=PLAINTEXT://redpanda:9092,OUTSIDE://localhost:9094
+      - --pandaproxy-addr=0.0.0.0:8082
+      - --advertise-pandaproxy-addr=localhost:8082
+    ports:
+      - "9092:9092"
+      - "9094:9094"
+      - "8081:8081"
+    volumes:
+      - redpanda_data:/var/lib/redpanda/data
+
   yugabyte:
     image: yugabytedb/yugabyte:latest
     ports:
@@ -41,11 +63,13 @@ services:
     environment:
       - SDP_DBAAS_MONGODB_URI=mongodb://mongodb:27017
       - SDP_DBAAS_REDIS_ADDRS=dragonfly:6379
+      - SDP_KAFKA_BROKERS=redpanda:9092
       - SDP_LOG_LEVEL=debug
       - SDP_JWT_SECRET=super-secret-key-change-me
       - SDP_JWT_ISSUER=sdp-core
     depends_on:
       - dragonfly
+      - redpanda
 
   umh-core:
     build:
@@ -93,6 +117,7 @@ services:
       - FIREWALL_API_URL=http://firewall-service:8083
       - OCS_API_URL=http://ocs:8086
       - MESSAGING_DEFAULT_PROVIDER=http
+      - MESSAGING_HUB_KAFKA_BROKERS=redpanda:9092
       # SMPP Configuration (Optional)
       - MESSAGING_SMPP_ADDR=
       - MESSAGING_SMPP_USER=
@@ -102,6 +127,7 @@ services:
       - MESSAGING_HUB_JWT_ISSUER=sdp-core
     depends_on:
       - dragonfly
+      - redpanda
 
   compliance-service:
     build:
@@ -114,7 +140,6 @@ services:
       - COMPLIANCE_HTTP_PORT=8082
       - COMPLIANCE_JWT_SECRET=super-secret-key-change-me
       - COMPLIANCE_JWT_ISSUER=sdp-core
-
 
   firewall-service:
     build:
@@ -140,9 +165,11 @@ services:
     environment:
       - INTERACTIVE_HTTP_PORT=8084
       - INTERACTIVE_JWT_SECRET=super-secret-key-change-me
+      - INTERACTIVE_KAFKA_BROKERS=redpanda:9092
       - DBAAS_REDIS_ADDRS=dragonfly:6379
     depends_on:
       - dragonfly
+      - redpanda
 
   workflow-engine:
     build:
@@ -169,3 +196,4 @@ volumes:
   mongodb_data:
   dragonfly_data:
   yugabyte_data:
+  redpanda_data:

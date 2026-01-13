@@ -4,7 +4,9 @@ WORKDIR /workspace
 # Install build dependencies
 RUN apk add --no-cache git ca-certificates tzdata
 COPY . .
-RUN go mod download
+
+WORKDIR /workspace/services/interactive-gateway
+RUN go mod tidy && go mod download
 
 # Build with optimizations
 ARG VERSION=dev
@@ -12,10 +14,10 @@ ARG COMMIT=unknown
 ARG BUILD_TIME=unknown
 
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-  go build -a -installsuffix cgo \
+  go build -mod=mod -a -installsuffix cgo \
   -ldflags="-w -s -X main.Version=${VERSION} -X main.Commit=${COMMIT} -X main.BuildTime=${BUILD_TIME}" \
   -o /out/interactive-gateway \
-  ./services/interactive-gateway
+  .
 
 # Final stage
 FROM gcr.io/distroless/static-debian12:nonroot

@@ -62,11 +62,13 @@ type state struct {
 }
 
 type Service struct {
-	ServiceCode string `json:"serviceCode" bson:"service_code"`
-	Name        string `json:"name" bson:"name"`
-	Description string `json:"description" bson:"description"`
-	Status      string `json:"status" bson:"status"`
-	Provider    string `json:"provider" bson:"provider"`
+	ServiceCode string   `json:"serviceCode" bson:"service_code"`
+	Name        string   `json:"name" bson:"name"`
+	Description string   `json:"description" bson:"description"`
+	Status      string   `json:"status" bson:"status"`
+	Provider    string   `json:"provider" bson:"provider"`
+	Telcos      []string `json:"telcos" bson:"telcos"`
+	FlowID      string   `json:"flowId" bson:"flow_id"`
 }
 
 func newState(client *mongodb.Client) *state {
@@ -176,6 +178,29 @@ func (s *state) saveOperator(op Operator) error {
 	return err
 }
 
+func (s *state) saveService(svc Service, producer *messaging.Producer) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	coll := s.client.Collection("services")
+	opts := options.Update().SetUpsert(true)
+	// Upsert by ServiceCode (Shortcode)
+	_, err := coll.UpdateOne(ctx, bson.M{"service_code": svc.ServiceCode}, bson.M{"$set": svc}, opts)
+	if err != nil {
+		return err
+	}
+
+	// Publish Event
+	// Topic: vas.events.services
+	// Key: ServiceCode
+	eventData, _ := json.Marshal(svc)
+	if err := producer.Publish(context.Background(), []byte(svc.ServiceCode), eventData); err != nil {
+		// Log but don't fail the save
+		logging.NewLogger("sdp-core").Error("failed to publish service event", "error", err, "code", svc.ServiceCode)
+	}
+	return nil
+}
+
 func main() {
 	fmt.Println("Starting SDP Core...")
 	cfg, err := config.FromEnv("SDP_")
@@ -219,6 +244,9 @@ func main() {
 	state := newState(mongoClient)
 	producer := messaging.NewProducer(cfg.KafkaBrokers, "vas.orchestration", cfg.ServiceName)
 	defer producer.Close()
+
+	serviceEventProducer := messaging.NewProducer(cfg.KafkaBrokers, "vas.events.services", cfg.ServiceName)
+	defer serviceEventProducer.Close()
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -286,11 +314,39 @@ func main() {
 	mux.Handle("/api/v1/tenants/", authValidator.Middleware(workflowsHandler))
 
 	mux.Handle("/api/v1/services", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
-			http.NotFound(w, r)
+		if r.Method == http.MethodGet {
+			respondJSON(w, map[string]interface{}{"services": state.listServices()})
 			return
 		}
-		respondJSON(w, map[string]interface{}{"services": state.listServices()})
+		if r.Method == http.MethodPost {
+			var svc Service
+			if err := json.NewDecoder(r.Body).Decode(&svc); err != nil {
+				http.Error(w, "invalid payload", http.StatusBadRequest)
+				return
+			}
+			if svc.ServiceCode == "" || svc.Name == "" {
+				http.Error(w, "code and name required", http.StatusBadRequest)
+				return
+			}
+			
+			// Default fields
+			if svc.Status == "" {
+				svc.Status = "active"
+			}
+			if svc.FlowID == "" {
+				// Warn but allow (maybe external routing?)
+				logger.Warn("service created without flowID", "code", svc.ServiceCode)
+			}
+
+			if err := state.saveService(svc, serviceEventProducer); err != nil {
+				logging.NewLogger("sdp-core").Error("failed to save service", "error", err)
+				http.Error(w, "failed to save", http.StatusInternalServerError)
+				return
+			}
+			respondWithStatus(w, svc, http.StatusCreated)
+			return
+		}
+		http.NotFound(w, r)
 	}))
 
 	// OPERATORS API

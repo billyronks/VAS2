@@ -26,6 +26,10 @@ import (
 	"github.com/project-catalyst/pkg/server"
 	"github.com/project-catalyst/services/interactive-gateway/adapters"
 	"github.com/project-catalyst/services/interactive-gateway/internal/models"
+	
+	"fmt"
+	"log/slog"
+	"github.com/redis/go-redis/v9"
 	"bytes"
 )
 
@@ -45,6 +49,28 @@ type session struct {
 	Channel   string    `json:"channel"`
 	StartedAt time.Time `json:"startedAt"`
 	Status    string    `json:"status"`
+}
+
+// remoteService matches SDP Core API format
+type remoteService struct {
+	ServiceCode string   `json:"serviceCode"`
+	Name        string   `json:"name"`
+	Status      string   `json:"status"`
+	Telcos      []string `json:"telcos"`
+	FlowID      string   `json:"flowId"`
+	TenantID    string   `json:"tenantId"` // Assuming SDP core adds this?
+}
+
+func (r remoteService) toProfile() models.ServiceProfile {
+	return models.ServiceProfile{
+		ID:        generateID(), // Local ID
+		Name:      r.Name,
+		Shortcode: r.ServiceCode,
+		Telcos:    r.Telcos,
+		FlowID:    r.FlowID,
+		TenantID:  "default", // MVP fallback
+		CreatedAt: time.Now().UTC(),
+	}
 }
 
 type gatewayState struct {
@@ -139,6 +165,70 @@ func (s *gatewayState) listSessions() []session {
 	return result
 }
 
+func bootstrapServices(ctx context.Context, logger *slog.Logger, state *gatewayState) {
+	sdpURL := os.Getenv("SDP_CORE_URL")
+	if sdpURL == "" {
+		sdpURL = "http://sdp-core:8080"
+	}
+	url := sdpURL + "/api/v1/services"
+	
+	logger.Info("bootstrapping services", "url", url)
+	
+    // Retry Loop for Startup (wait for SDP Core)
+    for i := 0; i < 5; i++ {
+        resp, err := http.Get(url)
+        if err == nil && resp.StatusCode == 200 {
+            var result struct {
+                Services []remoteService `json:"services"`
+            }
+            if err := json.NewDecoder(resp.Body).Decode(&result); err == nil {
+                count := 0
+                for _, rs := range result.Services {
+                    state.upsertService(rs.toProfile())
+                    count++
+                }
+                logger.Info("services bootstrapped", "count", count)
+                resp.Body.Close()
+                return
+            }
+            resp.Body.Close()
+        }
+        time.Sleep(2 * time.Second)
+    }
+    logger.Warn("failed to bootstrap services after retries")
+}
+
+func startServiceConsumer(ctx context.Context, logger *slog.Logger, brokers []string, state *gatewayState) {
+	consumer := messaging.NewConsumer(brokers, "vas.events.services", "interactive-gateway-services")
+	defer consumer.Close()
+
+	logger.Info("started service event consumer")
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		default:
+			msg, err := consumer.Fetch(ctx)
+			if err != nil {
+				logger.Error("kafka fetch error", "error", err)
+				time.Sleep(time.Second)
+				continue
+			}
+
+			var rs remoteService
+			if err := json.Unmarshal(msg.Value, &rs); err != nil {
+				logger.Error("invalid service event", "error", err)
+				_ = consumer.Commit(ctx, msg)
+				continue
+			}
+
+			logger.Info("received service update", "code", rs.ServiceCode)
+			state.upsertService(rs.toProfile())
+			_ = consumer.Commit(ctx, msg)
+		}
+	}
+}
+
 func main() {
 	cfg, err := config.FromEnv("INTERACTIVE_")
 	if err != nil {
@@ -151,6 +241,15 @@ func main() {
 	logger := logging.NewLogger(cfg.ServiceName)
 	secret := os.Getenv("INTERACTIVE_JWT_SECRET")
 	authValidator := auth.Validator{Issuer: cfg.JWTIssuer, Audiences: cfg.AllowedAudiences, Secret: []byte(secret)}
+
+	// Redis Client
+	redisAddr := os.Getenv("DBAAS_REDIS_ADDRS")
+	if redisAddr == "" {
+		redisAddr = "dragonfly:6379"
+	}
+	redisClient := redis.NewClient(&redis.Options{
+		Addr: redisAddr,
+	})
 
 	state := newGatewayState()
 
@@ -189,6 +288,10 @@ func main() {
 	}
 	state.registerService(brService)
 	// --- END SEED DATA ---
+
+    // Sync Services from Core
+    go bootstrapServices(context.Background(), logger, state)
+    go startServiceConsumer(context.Background(), logger, cfg.KafkaBrokers, state)
 
 	producer := messaging.NewProducer(cfg.KafkaBrokers, "vas.interactive.events", cfg.ServiceName)
 	defer producer.Close()
