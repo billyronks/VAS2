@@ -14,7 +14,8 @@ import CompliancePage from './pages/Compliance';
 import MessagingPage from './pages/Messaging';
 import InteractivePage from './pages/Interactive';
 import ServicesPage from './pages/Services';
-import ProvidersPage from './pages/Providers';
+import BindManagementPage from './pages/BindManagement';
+import OperatorsPage from './pages/Operators';
 import PricingPage from './pages/Pricing';
 import DNDPage from './pages/DND';
 
@@ -38,7 +39,8 @@ const App = () => {
           <Route path="/tokens" element={<TokensPage />} />
           <Route path="/interactive" element={<InteractivePage />} />
           <Route path="/services" element={<ServicesPage />} />
-          <Route path="/providers" element={<ProvidersPage />} />
+          <Route path="/binds" element={<BindManagementPage />} />
+          <Route path="/operators" element={<OperatorsPage />} />
           <Route path="/sms-pricing" element={<PricingPage />} />
           <Route path="/dnd" element={<DNDPage />} />
         </Routes>

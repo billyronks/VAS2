@@ -3,7 +3,13 @@ WORKDIR /workspace
 
 # Install build dependencies
 RUN apk add --no-cache git ca-certificates tzdata
+
+# Copy source
 COPY . .
+
+# Switch to service directory for module operations
+WORKDIR /workspace/services/sdp-core
+RUN go mod tidy
 RUN go mod download
 
 # Build with optimizations
@@ -15,7 +21,7 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
   go build -a -installsuffix cgo \
   -ldflags="-w -s -X main.Version=${VERSION} -X main.Commit=${COMMIT} -X main.BuildTime=${BUILD_TIME}" \
   -o /out/sdp-core \
-  ./services/sdp-core
+  .
 
 # Final stage
 FROM gcr.io/distroless/static-debian12:nonroot

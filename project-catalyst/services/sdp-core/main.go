@@ -28,6 +28,7 @@ import (
 	"github.com/project-catalyst/pkg/server"
 	"github.com/golang-jwt/jwt/v5"
 	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
 type tenant struct {
@@ -43,6 +44,17 @@ type workflow struct {
 	Name    string                 `json:"name" bson:"name"`
 	Version string                 `json:"version" bson:"version"`
 	Graph   map[string]interface{} `json:"graph" bson:"graph"`
+}
+
+type Operator struct {
+	ID        string    `json:"id" bson:"_id"`
+	Name      string    `json:"name" bson:"name"`
+	MCC       string    `json:"mcc" bson:"mcc"`
+	MNC       string    `json:"mnc" bson:"mnc"`
+	Country   string    `json:"country" bson:"country"`
+	Status    string    `json:"status" bson:"status"`
+	CreatedAt time.Time `json:"createdAt" bson:"created_at"`
+	UpdatedAt time.Time `json:"updatedAt" bson:"updated_at"`
 }
 
 type state struct {
@@ -131,6 +143,36 @@ func (s *state) addWorkflow(id string, wf workflow) error {
 		"graph":     wf.Graph,
 	}
 	_, err := collWorkflows.InsertOne(ctx, wfDoc)
+	return err
+}
+
+func (s *state) listOperators() []Operator {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	coll := s.client.Collection("operators")
+	cursor, err := coll.Find(ctx, bson.M{})
+	if err != nil {
+		logging.NewLogger("sdp-core").Error("failed to list operators", "error", err)
+		return []Operator{}
+	}
+	defer cursor.Close(ctx)
+
+	var ops []Operator
+	if err := cursor.All(ctx, &ops); err != nil {
+		logging.NewLogger("sdp-core").Error("failed to decode operators", "error", err)
+		return []Operator{}
+	}
+	return ops
+}
+
+func (s *state) saveOperator(op Operator) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	coll := s.client.Collection("operators")
+	opts := options.Update().SetUpsert(true)
+	_, err := coll.UpdateOne(ctx, bson.M{"_id": op.ID}, bson.M{"$set": op}, opts)
 	return err
 }
 
@@ -249,6 +291,42 @@ func main() {
 			return
 		}
 		respondJSON(w, map[string]interface{}{"services": state.listServices()})
+	}))
+
+	// OPERATORS API
+	mux.Handle("/api/v1/operators", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			respondJSON(w, state.listOperators())
+			return
+		}
+		if r.Method == http.MethodPost || r.Method == http.MethodPut {
+			var op Operator
+			if err := json.NewDecoder(r.Body).Decode(&op); err != nil {
+				http.Error(w, "invalid payload", http.StatusBadRequest)
+				return
+			}
+			// Validation
+			if op.Name == "" || op.MCC == "" {
+				http.Error(w, "name and mcc required", http.StatusBadRequest)
+				return
+			}
+			
+			if op.ID == "" {
+				op.ID = uuid.NewString()
+				op.CreatedAt = time.Now().UTC()
+			} else {
+				// Keep createdAt if updating
+				op.UpdatedAt = time.Now().UTC()
+			}
+
+			if err := state.saveOperator(op); err != nil {
+				http.Error(w, "failed to save operator", http.StatusInternalServerError)
+				return
+			}
+			respondWithStatus(w, op, http.StatusCreated)
+			return
+		}
+		http.NotFound(w, r)
 	}))
 
 	// Token Generation Endpoint (Unauthenticated for Dev/Dashboard usage)

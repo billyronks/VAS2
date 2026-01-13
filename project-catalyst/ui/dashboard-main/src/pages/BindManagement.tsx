@@ -11,7 +11,7 @@ interface ProviderConfig {
     status?: string;
 }
 
-export default function ProvidersPage() {
+export default function BindManagementPage() {
     const [providers, setProviders] = useState<ProviderConfig[]>([]);
     const [loading, setLoading] = useState(true);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -109,11 +109,11 @@ export default function ProvidersPage() {
         <div className="page-container">
             <header className="page-header">
                 <div>
-                    <h1 className="page-title">Provider Management</h1>
-                    <p className="page-subtitle">Configure SMPP and HTTP connections for Messaging</p>
+                    <h1 className="page-title">Binds</h1>
+                    <p className="page-subtitle">Configure SMPP and HTTP binds for Messaging</p>
                 </div>
                 <button className="btn btn-primary" onClick={() => setIsModalOpen(true)}>
-                    + Add Provider
+                    + Add Bind
                 </button>
             </header>
 
@@ -160,9 +160,9 @@ export default function ProvidersPage() {
                                         <td>
                                             {p.status && (
                                                 <span className={`badge ${p.status === 'connected' ? 'badge-green' :
-                                                        p.status === 'inactive' ? 'badge-gray' :
-                                                            p.status === 'active' ? 'badge-green' :
-                                                                'badge-red'
+                                                    p.status === 'inactive' ? 'badge-gray' :
+                                                        p.status === 'active' ? 'badge-green' :
+                                                            'badge-red'
                                                     }`} style={{ textTransform: 'uppercase' }}>
                                                     {p.status}
                                                 </span>

@@ -87,6 +87,61 @@
                             ]
                         }
                     }
+                },
+                {
+                    "name": "Operator Management",
+                    "item": [
+                        {
+                            "name": "List Operators",
+                            "request": {
+                                "method": "GET",
+                                "header": [],
+                                "url": {
+                                    "raw": "http://localhost:8090/api/v1/operators",
+                                    "protocol": "http",
+                                    "host": [
+                                        "localhost"
+                                    ],
+                                    "port": "8090",
+                                    "path": [
+                                        "api",
+                                        "v1",
+                                        "operators"
+                                    ]
+                                }
+                            }
+                        },
+                        {
+                            "name": "Create Operator",
+                            "request": {
+                                "method": "POST",
+                                "header": [
+                                    {
+                                        "key": "Content-Type",
+                                        "value": "application/json",
+                                        "type": "text"
+                                    }
+                                ],
+                                "body": {
+                                    "mode": "raw",
+                                    "raw": "{\n    \"name\": \"MTN Nigeria\",\n    \"mcc\": \"621\",\n    \"mnc\": \"30\",\n    \"country\": \"Nigeria\",\n    \"status\": \"active\"\n}"
+                                },
+                                "url": {
+                                    "raw": "http://localhost:8090/api/v1/operators",
+                                    "protocol": "http",
+                                    "host": [
+                                        "localhost"
+                                    ],
+                                    "port": "8090",
+                                    "path": [
+                                        "api",
+                                        "v1",
+                                        "operators"
+                                    ]
+                                }
+                            }
+                        }
+                    ]
                 }
             ]
         },

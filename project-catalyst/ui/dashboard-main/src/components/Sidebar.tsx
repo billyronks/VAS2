@@ -23,6 +23,8 @@ export default function Sidebar() {
                 { path: '/tenants', label: 'Tenants', icon: '🏢' },
                 { path: '/subscribers', label: 'Subscribers', icon: '👥' },
                 { path: '/routes', label: 'Routes', icon: '🔀' },
+                { path: '/operators', label: 'Operators', icon: '📡' },
+                { path: '/binds', label: 'Binds', icon: '🔌' },
             ]
         },
         {
@@ -32,7 +34,6 @@ export default function Sidebar() {
                 { path: '/messaging', label: 'Messaging Hub', icon: '💬' },
                 { path: '/sms-pricing', label: 'SMS Pricing', icon: '💰' },
                 { path: '/dnd', label: 'DND Registry', icon: '🚫' },
-                { path: '/providers', label: 'Providers', icon: '🔌' },
             ]
         },
         {
