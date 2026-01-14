@@ -1,6 +1,6 @@
 # Ignore workspace files that interfere with module resolution
-go.work
-go.work.sum
+# go.work
+# go.work.sum
 
 # Ignore build artifacts
 *.exe

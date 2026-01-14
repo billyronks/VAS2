@@ -27,9 +27,8 @@ import (
 	"github.com/project-catalyst/services/interactive-gateway/adapters"
 	"github.com/project-catalyst/services/interactive-gateway/internal/models"
 	
-	"fmt"
 	"log/slog"
-	"github.com/redis/go-redis/v9"
+	
 	"bytes"
 )
 
@@ -58,7 +57,9 @@ type remoteService struct {
 	Status      string   `json:"status"`
 	Telcos      []string `json:"telcos"`
 	FlowID      string   `json:"flowId"`
-	TenantID    string   `json:"tenantId"` // Assuming SDP core adds this?
+	Type        string   `json:"type"`          // "visual" or "remote"
+	TargetURL   string   `json:"targetUrl"`     // Webhook URL
+	TenantID    string   `json:"tenantId"`      // Assuming SDP core adds this?
 }
 
 func (r remoteService) toProfile() models.ServiceProfile {
@@ -68,6 +69,8 @@ func (r remoteService) toProfile() models.ServiceProfile {
 		Shortcode: r.ServiceCode,
 		Telcos:    r.Telcos,
 		FlowID:    r.FlowID,
+		Type:      r.Type,
+		TargetURL: r.TargetURL,
 		TenantID:  "default", // MVP fallback
 		CreatedAt: time.Now().UTC(),
 	}
@@ -242,14 +245,7 @@ func main() {
 	secret := os.Getenv("INTERACTIVE_JWT_SECRET")
 	authValidator := auth.Validator{Issuer: cfg.JWTIssuer, Audiences: cfg.AllowedAudiences, Secret: []byte(secret)}
 
-	// Redis Client
-	redisAddr := os.Getenv("DBAAS_REDIS_ADDRS")
-	if redisAddr == "" {
-		redisAddr = "dragonfly:6379"
-	}
-	redisClient := redis.NewClient(&redis.Options{
-		Addr: redisAddr,
-	})
+
 
 	state := newGatewayState()
 
@@ -365,6 +361,74 @@ func main() {
 		}
 	})))
 
+	// SMPP Ingress Endpoint (Internal from smpp-gateway)
+	mux.HandleFunc("/api/v1/ingress/smpp", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.NotFound(w, r)
+			return
+		}
+
+		var req struct {
+			MSISDN      string `json:"msisdn"`
+			ServiceCode string `json:"serviceCode"`
+			Input       string `json:"input"`
+			SessionID   string `json:"sessionId"`
+			Transport   string `json:"transport"`
+		}
+
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			logger.Error("failed to decode smpp ingress", "error", err)
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+
+		// 1. Lookup Service
+		serviceProfile, found := state.findService(req.ServiceCode)
+		if !found {
+			logger.Warn("service not found for smpp", "code", req.ServiceCode)
+			// Return 200 to acknowledge receipt to smpp-gateway, but maybe log error
+			return
+		}
+
+		// 2. Start/Continue Session
+		// For SMPP MO, it's usually a one-off or start of session.
+		// Logic similar to USSD...
+		// MVP: Just log receipt and support Remote Proxy if configured.
+		
+		if serviceProfile.Type == "remote" {
+			targetURL := serviceProfile.TargetURL
+			if targetURL != "" {
+				// Proxy logic (simplified for SMPP)
+				// Remote platform expects USSD-like payload usually?
+				// Reuse customRemoteRequest struct logic if possible or copy
+				// Copying for safety/isolation
+				type customRemoteRequest struct {
+					MessageType int    `json:"messageType"`
+					Msisdn      string `json:"msisdn"`
+					ServiceCode string `json:"serviceCode"`
+					UssdString  string `json:"ussdString"`
+				}
+				
+				proxyReq := customRemoteRequest{
+					MessageType: 0, // Begin (SMPP MO is usually start)
+					Msisdn:      req.MSISDN,
+					ServiceCode: req.ServiceCode,
+					UssdString:  req.Input,
+				}
+				
+				body, _ := json.Marshal(proxyReq)
+				_, err := http.Post(targetURL, "application/json", bytes.NewBuffer(body))
+				if err != nil {
+					logger.Error("smpp proxy failed", "error", err)
+				}
+				// We don't return response to smpp-gateway synchronously in this MVP 
+				// (SMPP gateway just forwards and ACKs PDUs)
+			}
+		}
+		
+		w.WriteHeader(http.StatusOK)
+	})
+
 	// USSD Ingress Endpoint (No Auth required as it comes from Telco - usually IP whitelisted)
 	// Example: /api/v1/ingress/ussd/standard
 	mux.HandleFunc("/api/v1/ingress/ussd/", func(w http.ResponseWriter, r *http.Request) {
@@ -373,11 +437,14 @@ func main() {
 			return
 		}
 
+
 		// 1. Select Adapter
 		adapterName := r.URL.Path[len("/api/v1/ingress/ussd/"):]
 		var adapter adapters.Adapter
 		if adapterName == "standard" || adapterName == "" {
 			adapter = adapters.NewStandardJSONAdapter()
+		} else if adapterName == "africastalking" {
+			adapter = adapters.NewAfricasTalkingAdapter()
 		} else {
 			http.Error(w, "unknown adapter", http.StatusNotFound)
 			return
@@ -423,68 +490,84 @@ func main() {
 			return
 		}
 
-		// 5. Start Session
-		// We found the service and provider is allowed (or unknown/test).
-		// We use the FlowID from the profile.
-		// Lookup Flow to ensure valid config
-		targetFlow, ok := state.flows[serviceProfile.FlowID] 
-		if !ok {
-			logger.Error("flow config missing int", "flowID", serviceProfile.FlowID)
-			adapter.Encode(w, &adapters.IngressResponse{Message: "System Error", Action: "END", SessionID: ingressReq.SessionID})
-			return
-		}
+		// 5. Router Logic
+		if serviceProfile.Type == "remote" {
+			// --- REMOTE SERVICE ---
+			targetURL := serviceProfile.TargetURL
+			if targetURL == "" {
+				logger.Error("remote service missing targetUrl", "code", ingressReq.ServiceCode)
+				adapter.Encode(w, &adapters.IngressResponse{Message: "Configuration Error", Action: "END", SessionID: ingressReq.SessionID})
+				return
+			}
+			logger.Info("proxying to remote service", "type", "remote", "url", targetURL)
 
-		// 6. Router Logic (Pass-through vs Internal)
-		// Check for tenant-configured external URL first
-		configKey := fmt.Sprintf("tenant:%s:ussd:config", serviceProfile.TenantID)
-		config, _ := redisClient.HGetAll(r.Context(), configKey).Result()
-		
-		var targetURL string
-		if config["enabled"] == "true" && config["external_url"] != "" {
-			// Use tenant-configured URL
-			targetURL = config["external_url"]
-			logger.Info("using tenant external URL", "tenant_id", serviceProfile.TenantID, "url", targetURL)
-		} else if targetFlow.Type == "external" {
-			// Use flow-level target URL
-			
-			// Pass-through Logic (Same as before)
-			targetURL, ok := targetFlow.Graph["targetUrl"].(string)
-			if !ok || targetURL == "" {
-				targetURL = "https://postman-echo.com/post"
+			type customRemoteRequest struct {
+				MessageType int    `json:"messageType"`
+				Msisdn      string `json:"msisdn"`
+				ServiceCode string `json:"serviceCode"`
+				UssdString  string `json:"ussdString"`
+			}
+			type customRemoteResponse struct {
+				MessageType int    `json:"messageType"`
+				Msisdn      string `json:"msisdn"`
+				ServiceCode string `json:"serviceCode"`
+				UssdString  string `json:"ussdString"`
 			}
 
-			client := &http.Client{Timeout: 10 * time.Second}
-			proxyBody, _ := json.Marshal(ingressReq)
-			
-			proxyResp, err := client.Post(targetURL, "application/json", bytes.NewBuffer(proxyBody))
+			customReq := customRemoteRequest{
+				Msisdn:      ingressReq.MSISDN,
+				ServiceCode: ingressReq.ServiceCode,
+				UssdString:  ingressReq.Input,
+			}
+
+			if ingressReq.Input == "" || ingressReq.Input == ingressReq.ServiceCode {
+				customReq.MessageType = 0
+			} else {
+				customReq.MessageType = 1
+			}
+
+			reqBody, _ := json.Marshal(customReq)
+			proxyResp, err := http.DefaultClient.Post(targetURL, "application/json", bytes.NewBuffer(reqBody))
 			if err != nil {
 				logger.Error("upstream failed", "url", targetURL, "error", err)
-				adapter.Encode(w, &adapters.IngressResponse{Message: "System Error", Action: "END"})
+				adapter.Encode(w, &adapters.IngressResponse{Message: "System Error", Action: "END", SessionID: ingressReq.SessionID})
 				return
 			}
 			defer proxyResp.Body.Close()
 
-			var upstreamRes adapters.IngressResponse
-			if err := json.NewDecoder(proxyResp.Body).Decode(&upstreamRes); err != nil {
-				adapter.Encode(w, &adapters.IngressResponse{Message: "Invalid Upstream Response", Action: "END"})
+			var remoteRes customRemoteResponse
+			if err := json.NewDecoder(proxyResp.Body).Decode(&remoteRes); err != nil {
+				logger.Error("upstream decode failed", "error", err)
+				adapter.Encode(w, &adapters.IngressResponse{Message: "Invalid Upstream Response", Action: "END", SessionID: ingressReq.SessionID})
 				return
 			}
-			adapter.Encode(w, &upstreamRes)
+
+			ingAction := "PROMPT"
+			if remoteRes.MessageType == 2 || remoteRes.MessageType == 4 || remoteRes.MessageType == 5 {
+				ingAction = "END"
+			}
+
+			adapter.Encode(w, &adapters.IngressResponse{
+				Message:   remoteRes.UssdString,
+				Action:    ingAction,
+				SessionID: ingressReq.SessionID,
+			})
 			return
 
 		} else {
-			// Visual/Internal Engine
-			// Start Session state tracking
-			// Note: For Visual engine we probably need to "execute" the first node.
-			// Ideally we handover to an Engine (executor).
-			// For MVP Stub:
-			
+			// --- VISUAL/INTERNAL SERVICE ---
+			targetFlow, ok := state.flows[serviceProfile.FlowID] 
+			if !ok {
+				logger.Error("flow config missing int", "flowID", serviceProfile.FlowID)
+				adapter.Encode(w, &adapters.IngressResponse{Message: "System Error", Action: "END", SessionID: ingressReq.SessionID})
+				return
+			}
+
 			sess := state.startSession(serviceProfile.FlowID, serviceProfile.TenantID, "ussd")
-			// Update Session ID to match Ingress if we want correlation? 
-			// Actually Ingress usually provides a SessionID from Telco.
-			// We should map TelcoSessionID <-> InternalSessionID.
-			// For simplicity let's rely on internal session ID or just log it.
-			_ = sess // Usage
+			logger.Info("starting visual session", "flowId", serviceProfile.FlowID, "sessionId", sess.ID)
+			
+			_ = sess 
+
 
 			// Get Start Node Prompt
 			// Graph traversal simplification:

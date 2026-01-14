@@ -18,6 +18,10 @@ export default defineConfig({
       '/api/v1/services': {
         target: 'http://localhost:8090',
         changeOrigin: true
+      },
+      '/api/v1/connections': {
+        target: 'http://localhost:8090',
+        changeOrigin: true
       }
     }
   }

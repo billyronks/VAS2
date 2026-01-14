@@ -21,6 +21,7 @@ import (
 
 	"github.com/project-catalyst/pkg/auth"
 	"github.com/project-catalyst/pkg/config"
+	"github.com/project-catalyst/pkg/database/dragonfly"
 	"github.com/project-catalyst/pkg/database/mongodb"
 	"github.com/project-catalyst/pkg/logging"
 	"github.com/project-catalyst/pkg/messaging"
@@ -51,10 +52,28 @@ type Operator struct {
 	Name      string    `json:"name" bson:"name"`
 	MCC       string    `json:"mcc" bson:"mcc"`
 	MNC       string    `json:"mnc" bson:"mnc"`
-	Country   string    `json:"country" bson:"country"`
-	Status    string    `json:"status" bson:"status"`
-	CreatedAt time.Time `json:"createdAt" bson:"created_at"`
-	UpdatedAt time.Time `json:"updatedAt" bson:"updated_at"`
+	Country    string     `json:"country" bson:"country"`
+	Status     string     `json:"status" bson:"status"`
+	Protocol   string     `json:"protocol" bson:"protocol"` // "HTTP" or "SMPP"
+	SMPPConfig *SMPPConfig `json:"smppConfig,omitempty" bson:"smpp_config,omitempty"`
+	CreatedAt  time.Time  `json:"createdAt" bson:"created_at"`
+	UpdatedAt  time.Time  `json:"updatedAt" bson:"updated_at"`
+}
+
+type SMPPConfig struct {
+	Addr       string `json:"addr" bson:"addr"`         // host:port
+	SystemID   string `json:"systemId" bson:"system_id"`
+	Password   string `json:"password" bson:"password"`
+	SystemType string `json:"systemType" bson:"system_type"`
+}
+
+type ConnectionStatus struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Type      string `json:"type"`   // HTTP / SMPP
+	Status    string `json:"status"` // UP / DOWN / CONNECTING
+	Details   string `json:"details"`
+	LastSeen  string `json:"lastSeen"`
 }
 
 type state struct {
@@ -69,6 +88,8 @@ type Service struct {
 	Provider    string   `json:"provider" bson:"provider"`
 	Telcos      []string `json:"telcos" bson:"telcos"`
 	FlowID      string   `json:"flowId" bson:"flow_id"`
+	Type        string   `json:"type" bson:"type"`           // "visual" or "remote"
+	TargetURL   string   `json:"targetUrl" bson:"target_url"` // Webhook URL (if remote)
 }
 
 func newState(client *mongodb.Client) *state {
@@ -248,6 +269,26 @@ func main() {
 	serviceEventProducer := messaging.NewProducer(cfg.KafkaBrokers, "vas.events.services", cfg.ServiceName)
 	defer serviceEventProducer.Close()
 
+	// Initialize Redis for state lookups
+	redisCfg := dragonfly.Config{
+		Addrs:      cfg.DBaaSRedisAddrs,
+		KeyPrefix:  "vas", // Check if this matches writer prefix
+		DefaultTTL: 24 * time.Hour,
+	}
+	if len(redisCfg.Addrs) == 0 {
+		redisCfg.Addrs = []string{"dragonfly:6379"}
+	}
+	redisClient, err := dragonfly.NewClient(redisCfg)
+	if err != nil {
+		logger.Error("failed to connect to redis", "error", err)
+		// Proceed without Redis, but status will be stale
+	}
+	// No defer Close() here as we use it until shutdown? Or main exits.
+	// Typically we defer Close() but let's make sure it's closed on stop.
+	if redisClient != nil {
+		defer redisClient.Close()
+	}
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -333,9 +374,13 @@ func main() {
 			if svc.Status == "" {
 				svc.Status = "active"
 			}
-			if svc.FlowID == "" {
+			if svc.FlowID == "" && svc.Type != "remote" {
 				// Warn but allow (maybe external routing?)
 				logger.Warn("service created without flowID", "code", svc.ServiceCode)
+			}
+			if svc.Type == "remote" && svc.TargetURL == "" {
+				http.Error(w, "targetUrl required for remote services", http.StatusBadRequest)
+				return
 			}
 
 			if err := state.saveService(svc, serviceEventProducer); err != nil {
@@ -383,6 +428,67 @@ func main() {
 			return
 		}
 		http.NotFound(w, r)
+	}))
+
+	// CONNECTIONS API (For Binds Page)
+	mux.Handle("/api/v1/connections", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.NotFound(w, r)
+			return
+		}
+		
+		// 1. Get Operators
+		ops := state.listOperators()
+		var connections []ConnectionStatus
+
+		for _, op := range ops {
+			status := "UP" // Default for HTTP
+			details := "Endpoint Configured"
+
+			if op.Protocol == "SMPP" {
+				// Query Redis for smpp-gateway status
+				status = "DOWN"
+				details = "Waiting for SMPP Gateway"
+
+				if redisClient != nil {
+					// Check "vas:smpp:status:<id>"
+					// Note: dragonfly Client handles prefix. We used "vas" as tenant in smpp-gateway.
+					// So full key is "vas:tenant:vas:smpp:status:<id>"?
+					// Wait, pkg/database/dragonfly/client.go: `fmt.Sprintf("%s:tenant:%s:%s", c.config.KeyPrefix, tenantID, key)`
+					// In smpp-gateway we set KeyPrefix="vas", Tenant="vas", Key="smpp:status:<id>"
+					// So full key stored = "vas:tenant:vas:smpp:status:<id>"
+					
+					// Here we should use same KeyPrefix and Tenant.
+					// redisClient config above has KeyPrefix "vas".
+					
+					var val map[string]string
+					if err := redisClient.Get(r.Context(), "vas", "smpp:status:"+op.ID, &val); err == nil {
+						if v, ok := val["status"]; ok {
+							status = v
+						}
+						if v, ok := val["details"]; ok {
+							details = v
+						}
+						// Optional: check lastSeen to detect staleness?
+					}
+				}
+			}
+			
+			if op.Protocol == "" {
+				op.Protocol = "HTTP" // Default legacy
+			}
+
+			connections = append(connections, ConnectionStatus{
+				ID:       op.ID,
+				Name:     op.Name,
+				Type:     op.Protocol,
+				Status:   status,
+				Details:  details,
+				LastSeen: time.Now().UTC().Format(time.RFC3339),
+			})
+		}
+		
+		respondJSON(w, connections)
 	}))
 
 	// Token Generation Endpoint (Unauthenticated for Dev/Dashboard usage)

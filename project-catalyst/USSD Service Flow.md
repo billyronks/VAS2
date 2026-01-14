@@ -1,3 +1,43 @@
+# Hybrid USSD Service Architecture
+
+## 1. High-Level Connectivity Flow
+How different partners connect to the platform.
+
+```mermaid
+graph TD
+    subgraph "External World"
+        TH[Telco A (HTTP)]
+        TS[Telco B (SMPP)]
+        CUST[Customer X (SMPP)]
+    end
+
+    subgraph "Transport Layer (Edge)"
+        IG[Interactive Gateway<br>(HTTP Ingress)]
+        SG[SMPP Gateway<br>(Stateful Binds)]
+    end
+
+    subgraph "Application Layer"
+        Core[SDP Core<br>(Management)]
+        Flow[Flow Engine<br>(Logic)]
+    end
+
+    %% HTTP Flow
+    TH -- POST /ingress/ussd --> IG
+    IG -- XML/JSON --> TH
+
+    %% SMPP Client Flow (We bind to Telco)
+    SG -- bind_transceiver --> TS
+    TS -- deliver_sm --> SG
+    SG -- HTTP POST --> IG
+    IG -- HTTP Resp --> SG
+    SG -- submit_sm --> TS
+
+    %% SMPP Server Flow (Customer binds to Us)
+    CUST -- bind_transmitter --> SG
+    CUST -- submit_sm --> SG
+    SG -- HTTP POST --> IG
+```
+
 # Service Synchronization End-to-End Flow
 
 ```mermaid

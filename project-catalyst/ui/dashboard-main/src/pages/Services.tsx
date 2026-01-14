@@ -57,8 +57,8 @@ export default function ServicesPage() {
                     telcos: svc.telcos || [],
                     tenantId: 'default',
                     createdAt: new Date().toISOString(), // Mock
-                    flowId: '',
-                    externalUrl: ''
+                    flowId: svc.flowId || '',
+                    externalUrl: svc.targetUrl || ''
                 }));
                 setServices(mappedServices);
             }
@@ -74,16 +74,17 @@ export default function ServicesPage() {
         try {
             const payload: any = {
                 name: formData.name,
-                shortcode: formData.shortcode,
+                serviceCode: formData.shortcode, // Backend expects serviceCode
                 telcos: formData.telcos,
                 tenantId: 'tenant-admin-001',
-                createdAt: new Date().toISOString()
+                createdAt: new Date().toISOString(),
+                type: formData.routingType === 'flow' ? 'visual' : 'remote' // Backend expects type
             };
 
             if (formData.routingType === 'flow') {
                 payload.flowId = formData.flowId;
             } else {
-                payload.externalUrl = formData.externalUrl;
+                payload.targetUrl = formData.externalUrl; // Backend expects targetUrl
             }
 
             const res = await fetch('/api/v1/sdp/services', {

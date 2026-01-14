@@ -1,5 +1,12 @@
 import React, { useState, useEffect } from 'react';
 
+interface SMPPConfig {
+    addr: string;
+    systemId: string;
+    password: string;
+    systemType: string;
+}
+
 interface Operator {
     id: string;
     name: string;
@@ -7,13 +14,23 @@ interface Operator {
     mnc: string;
     country: string;
     status: 'active' | 'inactive';
+    protocol: 'HTTP' | 'SMPP';
+    smppConfig?: SMPPConfig;
 }
 
 export default function OperatorsPage() {
     const [operators, setOperators] = useState<Operator[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [isModalOpen, setIsModalOpen] = useState(false);
-    const [formData, setFormData] = useState<Partial<Operator>>({ status: 'active', country: 'Nigeria' });
+
+    const initialForm: Partial<Operator> = {
+        status: 'active',
+        country: 'Nigeria',
+        protocol: 'HTTP',
+        smppConfig: { addr: '', systemId: '', password: '', systemType: '' }
+    };
+
+    const [formData, setFormData] = useState<Partial<Operator>>(initialForm);
     const [editingId, setEditingId] = useState<string | null>(null);
 
     // Fetch Operators from Backend
@@ -22,8 +39,6 @@ export default function OperatorsPage() {
         try {
             const res = await fetch('/api/v1/operators');
             const data = await res.json();
-            // Backend returns array directly or inside object depending on respondJSON helper
-            // Based on server.go code: respondJSON(w, s.state.listOperators()) -> returns array directly
             if (Array.isArray(data)) {
                 setOperators(data);
             } else {
@@ -44,11 +59,10 @@ export default function OperatorsPage() {
         e.preventDefault();
 
         try {
-            const method = 'POST'; // We use POST for both create and update (Upsert logic in backend)
-            // If API distinguished PUT, we would switch. Logic in sdp-core handles ID check.
+            const method = 'POST';
             const payload = {
                 ...formData,
-                id: editingId || undefined // if ID is missing backend generates it
+                id: editingId || undefined
             };
 
             const res = await fetch('/api/v1/operators', {
@@ -69,15 +83,28 @@ export default function OperatorsPage() {
     };
 
     const handleEdit = (op: Operator) => {
-        setFormData(op);
+        setFormData({
+            ...op,
+            smppConfig: op.smppConfig || { addr: '', systemId: '', password: '', systemType: '' }
+        });
         setEditingId(op.id);
         setIsModalOpen(true);
     };
 
     const closeModal = () => {
         setIsModalOpen(false);
-        setFormData({ status: 'active', country: 'Nigeria' });
+        setFormData(initialForm);
         setEditingId(null);
+    };
+
+    const updateSMPP = (field: keyof SMPPConfig, value: string) => {
+        setFormData(prev => ({
+            ...prev,
+            smppConfig: {
+                ...prev.smppConfig!,
+                [field]: value
+            }
+        }));
     };
 
     return (
@@ -100,8 +127,8 @@ export default function OperatorsPage() {
                         <thead>
                             <tr>
                                 <th>Name</th>
-                                <th>MCC</th>
-                                <th>MNC</th>
+                                <th>MCC/MNC</th>
+                                <th>Protocol</th>
                                 <th>Country</th>
                                 <th>Status</th>
                                 <th>Actions</th>
@@ -116,8 +143,12 @@ export default function OperatorsPage() {
                                 operators.map(op => (
                                     <tr key={op.id}>
                                         <td style={{ fontWeight: 500 }}>{op.name}</td>
-                                        <td style={{ fontFamily: 'monospace' }}>{op.mcc}</td>
-                                        <td style={{ fontFamily: 'monospace' }}>{op.mnc}</td>
+                                        <td style={{ fontFamily: 'monospace' }}>{op.mcc}-{op.mnc}</td>
+                                        <td>
+                                            <span className={`badge ${op.protocol === 'SMPP' ? 'badge-blue' : 'badge-gray'}`}>
+                                                {op.protocol || 'HTTP'}
+                                            </span>
+                                        </td>
                                         <td>{op.country}</td>
                                         <td>
                                             <span className={`badge ${op.status === 'active' ? 'badge-green' : 'badge-gray'}`}>
@@ -191,6 +222,52 @@ export default function OperatorsPage() {
                                         onChange={e => setFormData({ ...formData, country: e.target.value })}
                                     />
                                 </div>
+                                <div className="form-group">
+                                    <label>Protocol</label>
+                                    <select
+                                        className="form-input"
+                                        value={formData.protocol}
+                                        onChange={e => setFormData({ ...formData, protocol: e.target.value as any })}
+                                    >
+                                        <option value="HTTP">HTTP (Legacy)</option>
+                                        <option value="SMPP">SMPP (Bind)</option>
+                                    </select>
+                                </div>
+
+                                {formData.protocol === 'SMPP' && (
+                                    <div style={{ padding: '1rem', background: 'var(--bg-secondary)', borderRadius: '4px', marginBottom: '1rem' }}>
+                                        <h4 style={{ marginBottom: '0.5rem', color: 'var(--primary-color)' }}>SMPP Settings</h4>
+                                        <div className="form-group">
+                                            <label>Host Address</label>
+                                            <input
+                                                className="form-input"
+                                                placeholder="127.0.0.1:2775"
+                                                value={formData.smppConfig?.addr || ''}
+                                                onChange={e => updateSMPP('addr', e.target.value)}
+                                            />
+                                        </div>
+                                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                                            <div className="form-group">
+                                                <label>System ID</label>
+                                                <input
+                                                    className="form-input"
+                                                    value={formData.smppConfig?.systemId || ''}
+                                                    onChange={e => updateSMPP('systemId', e.target.value)}
+                                                />
+                                            </div>
+                                            <div className="form-group">
+                                                <label>Password</label>
+                                                <input
+                                                    type="password"
+                                                    className="form-input"
+                                                    value={formData.smppConfig?.password || ''}
+                                                    onChange={e => updateSMPP('password', e.target.value)}
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+
                                 <div className="form-group">
                                     <label>Status</label>
                                     <select

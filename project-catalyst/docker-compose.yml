@@ -171,6 +171,22 @@ services:
       - dragonfly
       - redpanda
 
+  smpp-gateway:
+    build:
+      context: .
+      dockerfile: services/smpp-gateway/Dockerfile
+    ports:
+      - "2775:2775"
+    environment:
+      - SMPP_SERVICE_NAME=smpp-gateway
+      - SMPP_ADDR=localhost:2775 
+      - SMPP_SYSTEM_ID=smppclient1
+      - SMPP_PASSWORD=password
+      - INTERACTIVE_GATEWAY_URL=http://sdp-core:8080
+      - DBAAS_REDIS_ADDRS=dragonfly:6379
+    depends_on:
+      - interactive-gateway
+
   workflow-engine:
     build:
       context: .

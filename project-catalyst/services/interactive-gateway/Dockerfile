@@ -4,6 +4,7 @@ WORKDIR /workspace
 # Install build dependencies
 RUN apk add --no-cache git ca-certificates tzdata
 COPY . .
+RUN rm -f /workspace/go.work /workspace/go.work.sum
 
 WORKDIR /workspace/services/interactive-gateway
 RUN go mod tidy && go mod download

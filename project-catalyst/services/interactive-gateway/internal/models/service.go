@@ -9,6 +9,8 @@ type ServiceProfile struct {
 	Shortcode string    `json:"shortcode"` // e.g. *44004#
 	Telcos    []string  `json:"telcos"`    // Allowed providers: MTN, Airtel, Glo, 9Mobile
 	FlowID    string    `json:"flowId"`    // Linked Workflow ID
+	Type      string    `json:"type"`      // "visual" or "remote"
+	TargetURL string    `json:"targetUrl"` // Webhook URL
 	TenantID  string    `json:"tenantId"`
 	CreatedAt time.Time `json:"createdAt"`
 }
