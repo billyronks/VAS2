@@ -24,9 +24,9 @@ ssh -i "$KEY" -o StrictHostKeyChecking=no "$USER@$HOST" <<EOF
   
   echo "Rebuilding UI, SMPP Gateway, and Interactive Gateway..."
   if command -v docker-compose > /dev/null; then
-    docker-compose up -d --build smpp-gateway dashboard-ui interactive-gateway
+    docker-compose up -d --build smpp-gateway dashboard-ui interactive-gateway smpp-simulator
   else
-    docker compose up -d --build smpp-gateway dashboard-ui interactive-gateway
+    docker compose up -d --build smpp-gateway dashboard-ui interactive-gateway smpp-simulator
   fi
 EOF
 

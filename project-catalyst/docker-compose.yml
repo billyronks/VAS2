@@ -182,10 +182,21 @@ services:
       - SMPP_ADDR=localhost:2775 
       - SMPP_SYSTEM_ID=smppclient1
       - SMPP_PASSWORD=password
-      - INTERACTIVE_GATEWAY_URL=http://sdp-core:8080
+      - INTERACTIVE_GATEWAY_URL=http://interactive-gateway:8084
       - DBAAS_REDIS_ADDRS=dragonfly:6379
     depends_on:
       - interactive-gateway
+
+  smpp-simulator:
+    image: ukarim/smscsim:latest
+    ports:
+      - "2778:2775"  # SMPP Port (Host:2778 -> Container:2775)
+      - "8098:8098"  # Web/API Port
+    environment:
+      - SMPP_PORT=2775
+      - WEB_PORT=8098
+      - SYSTEM_ID=smppclient1
+      - PASSWORD=password
 
   workflow-engine:
     build:
