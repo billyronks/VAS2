@@ -32,6 +32,9 @@ export default function Sidebar() {
             icon: '💬',
             items: [
                 { path: '/messaging', label: 'Messaging Hub', icon: '💬' },
+                { path: '/broadcast', label: 'Broadcast SMS', icon: '📢' },
+                { path: '/cdr', label: 'CDR Records', icon: '📋' },
+                { path: '/retries', label: 'Retry Queue', icon: '🔄' },
                 { path: '/sms-pricing', label: 'SMS Pricing', icon: '💰' },
                 { path: '/dnd', label: 'DND Registry', icon: '🚫' },
             ]

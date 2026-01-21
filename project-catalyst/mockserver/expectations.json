@@ -1,0 +1,39 @@
+[
+    {
+        "httpRequest": {
+            "method": "POST",
+            "path": "/dlr"
+        },
+        "httpResponse": {
+            "statusCode": 200,
+            "headers": {
+                "Content-Type": [
+                    "application/json"
+                ]
+            },
+            "body": {
+                "isOk": true,
+                "statusCode": 200,
+                "message": "DLR processed"
+            }
+        }
+    },
+    {
+        "httpRequest": {
+            "method": "POST",
+            "path": "/message"
+        },
+        "httpResponse": {
+            "statusCode": 200,
+            "headers": {
+                "Content-Type": [
+                    "application/json"
+                ]
+            },
+            "body": {
+                "status": "OK",
+                "message_id": "mock-{{randomValue length=16 type='ALPHANUMERIC'}}"
+            }
+        }
+    }
+]

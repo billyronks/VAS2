@@ -19,6 +19,11 @@ import OperatorsPage from './pages/Operators';
 import PricingPage from './pages/Pricing';
 import DNDPage from './pages/DND';
 
+// PAiCore SMSC Pages
+import BroadcastPage from './pages/Broadcast';
+import CDRPage from './pages/CDR';
+import RetryQueuePage from './pages/RetryQueue';
+
 const App = () => {
   return (
     <div className="main-layout">
@@ -43,6 +48,11 @@ const App = () => {
           <Route path="/operators" element={<OperatorsPage />} />
           <Route path="/sms-pricing" element={<PricingPage />} />
           <Route path="/dnd" element={<DNDPage />} />
+
+          {/* PAiCore SMSC Routes */}
+          <Route path="/broadcast" element={<BroadcastPage />} />
+          <Route path="/cdr" element={<CDRPage />} />
+          <Route path="/retries" element={<RetryQueuePage />} />
         </Routes>
       </main>
     </div>

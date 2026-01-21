@@ -1,0 +1,80 @@
+version: '3.8'
+
+# PAiCore SMSC Services - Run alongside main docker-compose.yml
+# Usage: docker compose -f docker-compose.paicore.yml up -d
+
+services:
+  routing:
+    build:
+      context: .
+      dockerfile: services/routing/Dockerfile
+    container_name: routing
+    environment:
+      - KAFKA_BROKERS=project-catalyst-redpanda-1:9092
+      - MONGODB_URI=mongodb://project-catalyst-mongodb-1:27017
+    networks:
+      - project-catalyst_default
+    restart: unless-stopped
+
+  cdr-writer:
+    build:
+      context: .
+      dockerfile: services/cdr-writer/Dockerfile
+    container_name: cdr-writer
+    environment:
+      - KAFKA_BROKERS=project-catalyst-redpanda-1:9092
+      - MONGODB_URI=mongodb://project-catalyst-mongodb-1:27017
+      - MONGODB_DATABASE=smsc
+    networks:
+      - project-catalyst_default
+    restart: unless-stopped
+
+  retry-manager:
+    build:
+      context: .
+      dockerfile: services/retry-manager/Dockerfile
+    container_name: retry-manager
+    environment:
+      - KAFKA_BROKERS=project-catalyst-redpanda-1:9092
+      - REDIS_ADDR=project-catalyst-dragonfly-1:6379
+      - FIRST_DUE_DELAY=5
+      - MAX_DUE_DELAY=3600
+      - RETRY_MULTIPLIER=2.0
+    networks:
+      - project-catalyst_default
+    restart: unless-stopped
+
+  http-server:
+    build:
+      context: .
+      dockerfile: services/http-server/Dockerfile
+    container_name: http-server
+    ports:
+      - "8092:8092"
+    environment:
+      - KAFKA_BROKERS=project-catalyst-redpanda-1:9092
+      - MONGODB_URI=mongodb://project-catalyst-mongodb-1:27017
+      - HTTP_PORT=8092
+    networks:
+      - project-catalyst_default
+    restart: unless-stopped
+
+  broadcast-manager:
+    build:
+      context: .
+      dockerfile: services/broadcast-manager/Dockerfile
+    container_name: broadcast-manager
+    ports:
+      - "8096:8093"
+    environment:
+      - KAFKA_BROKERS=project-catalyst-redpanda-1:9092
+      - MONGODB_URI=mongodb://project-catalyst-mongodb-1:27017
+      - HTTP_PORT=8093
+      - BATCH_SIZE=1000
+    networks:
+      - project-catalyst_default
+    restart: unless-stopped
+
+networks:
+  project-catalyst_default:
+    external: true
