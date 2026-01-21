@@ -48,20 +48,33 @@ type workflow struct {
 }
 
 type Operator struct {
-	ID        string    `json:"id" bson:"_id"`
-	Name      string    `json:"name" bson:"name"`
-	MCC       string    `json:"mcc" bson:"mcc"`
-	MNC       string    `json:"mnc" bson:"mnc"`
-	Country    string     `json:"country" bson:"country"`
-	Status     string     `json:"status" bson:"status"`
-	Protocol   string     `json:"protocol" bson:"protocol"` // "HTTP" or "SMPP"
+	ID          string       `json:"id" bson:"_id"`
+	Name        string       `json:"name" bson:"name"`
+	MCC         string       `json:"mcc" bson:"mcc"`
+	MNC         string       `json:"mnc" bson:"mnc"`
+	Country     string       `json:"country" bson:"country"`
+	Status      string       `json:"status" bson:"status"`
+	Connections []Connection `json:"connections" bson:"connections"`
+	CreatedAt   time.Time    `json:"createdAt" bson:"created_at"`
+	UpdatedAt   time.Time    `json:"updatedAt" bson:"updated_at"`
+}
+
+type Connection struct {
+	ID         string      `json:"id" bson:"id"`
+	Name       string      `json:"name" bson:"name"`         // e.g. "Transactional", "USSD"
+	Protocol   string      `json:"protocol" bson:"protocol"` // "SMPP" or "HTTP"
+	Status     string      `json:"status" bson:"status"`     // "active" / "inactive"
 	SMPPConfig *SMPPConfig `json:"smppConfig,omitempty" bson:"smpp_config,omitempty"`
-	CreatedAt  time.Time  `json:"createdAt" bson:"created_at"`
-	UpdatedAt  time.Time  `json:"updatedAt" bson:"updated_at"`
+	HTTPConfig *HTTPConfig `json:"httpConfig,omitempty" bson:"http_config,omitempty"`
+}
+
+type HTTPConfig struct {
+	URL     string            `json:"url" bson:"url"`
+	Headers map[string]string `json:"headers" bson:"headers"`
 }
 
 type SMPPConfig struct {
-	Addr       string `json:"addr" bson:"addr"`         // host:port
+	Addr       string `json:"addr" bson:"addr"` // host:port
 	SystemID   string `json:"systemId" bson:"system_id"`
 	Password   string `json:"password" bson:"password"`
 	SystemType string `json:"systemType" bson:"system_type"`
@@ -420,6 +433,16 @@ func main() {
 				op.UpdatedAt = time.Now().UTC()
 			}
 
+			// Ensure Connections have IDs
+			for i := range op.Connections {
+				if op.Connections[i].ID == "" {
+					op.Connections[i].ID = uuid.NewString()
+				}
+				if op.Connections[i].Status == "" {
+					op.Connections[i].Status = "active" // Default
+				}
+			}
+
 			if err := state.saveOperator(op); err != nil {
 				http.Error(w, "failed to save operator", http.StatusInternalServerError)
 				return
@@ -442,50 +465,42 @@ func main() {
 		var connections []ConnectionStatus
 
 		for _, op := range ops {
-			status := "UP" // Default for HTTP
-			details := "Endpoint Configured"
+			for _, conn := range op.Connections {
+				status := "UP" // Default for HTTP
+				details := "Endpoint Configured"
 
-			if op.Protocol == "SMPP" {
-				// Query Redis for smpp-gateway status
-				status = "DOWN"
-				details = "Waiting for SMPP Gateway"
+				if conn.Protocol == "SMPP" {
+					// Query Redis for getway status
+					status = "DOWN"
+					details = "Waiting for SMPP Gateway"
 
-				if redisClient != nil {
-					// Check "vas:smpp:status:<id>"
-					// Note: dragonfly Client handles prefix. We used "vas" as tenant in smpp-gateway.
-					// So full key is "vas:tenant:vas:smpp:status:<id>"?
-					// Wait, pkg/database/dragonfly/client.go: `fmt.Sprintf("%s:tenant:%s:%s", c.config.KeyPrefix, tenantID, key)`
-					// In smpp-gateway we set KeyPrefix="vas", Tenant="vas", Key="smpp:status:<id>"
-					// So full key stored = "vas:tenant:vas:smpp:status:<id>"
-					
-					// Here we should use same KeyPrefix and Tenant.
-					// redisClient config above has KeyPrefix "vas".
-					
-					var val map[string]string
-					if err := redisClient.Get(r.Context(), "vas", "smpp:status:"+op.ID, &val); err == nil {
-						if v, ok := val["status"]; ok {
-							status = v
+					if redisClient != nil {
+						var val map[string]string
+						// Key: smpp:status:<ConnectionID>
+						if err := redisClient.Get(r.Context(), "vas", "smpp:status:"+conn.ID, &val); err == nil {
+							if v, ok := val["status"]; ok {
+								status = v
+							}
+							if v, ok := val["details"]; ok {
+								details = v
+							}
 						}
-						if v, ok := val["details"]; ok {
-							details = v
-						}
-						// Optional: check lastSeen to detect staleness?
 					}
 				}
-			}
-			
-			if op.Protocol == "" {
-				op.Protocol = "HTTP" // Default legacy
-			}
 
-			connections = append(connections, ConnectionStatus{
-				ID:       op.ID,
-				Name:     op.Name,
-				Type:     op.Protocol,
-				Status:   status,
-				Details:  details,
-				LastSeen: time.Now().UTC().Format(time.RFC3339),
-			})
+				if conn.Protocol == "" {
+					conn.Protocol = "HTTP"
+				}
+
+				connections = append(connections, ConnectionStatus{
+					ID:       conn.ID,
+					Name:     fmt.Sprintf("%s - %s", op.Name, conn.Name),
+					Type:     conn.Protocol,
+					Status:   status,
+					Details:  details,
+					LastSeen: time.Now().UTC().Format(time.RFC3339),
+				})
+			}
 		}
 		
 		respondJSON(w, connections)

@@ -57,10 +57,14 @@ func (p *Pool) Sync(ctx context.Context, apiURL string) error {
 	}
 
 	var operators []struct {
-		ID         string      `json:"id"`
-		Status     string      `json:"status"`
-		Protocol   string      `json:"protocol"`
-		SMPPConfig *SMPPConfig `json:"smppConfig"`
+		ID          string `json:"id"`
+		Status      string `json:"status"`
+		Connections []struct {
+			ID         string      `json:"id"`
+			Protocol   string      `json:"protocol"`
+			Status     string      `json:"status"`
+			SMPPConfig *SMPPConfig `json:"smppConfig"`
+		} `json:"connections"`
 	}
 
 	if err := json.NewDecoder(resp.Body).Decode(&operators); err != nil {
@@ -70,9 +74,14 @@ func (p *Pool) Sync(ctx context.Context, apiURL string) error {
 	p.logger.Info("fetched operators", "count", len(operators))
 
 	for _, op := range operators {
-		// Only care about SMPP operators with config
-		if op.Protocol == "SMPP" && op.SMPPConfig != nil {
-			p.AddOrUpdate(op.ID, *op.SMPPConfig)
+		// Iterate connections
+		for _, conn := range op.Connections {
+			if conn.Protocol == "SMPP" && conn.Status != "inactive" && conn.SMPPConfig != nil {
+				if conn.SMPPConfig.Addr == "" {
+					continue
+				}
+				p.AddOrUpdate(conn.ID, *conn.SMPPConfig)
+			}
 		}
 	}
 
@@ -85,13 +94,16 @@ func (p *Pool) AddOrUpdate(id string, cfg SMPPConfig) {
 
 	// Check if exists
 	if client, exists := p.clients[id]; exists {
-		// If config changed, reconnect (simplified: just log for now)
-		if client.Addr != cfg.Addr {
-			p.logger.Info("config changed, reconnecting client", "id", id)
-			// client.Stop()
-			// create new
+		// Check for ANY config change (Addr, SystemID, Password)
+		if client.Addr != cfg.Addr || client.SystemID != cfg.SystemID || client.Password != cfg.Password {
+			p.logger.Info("config changed, restarting client", "id", id)
+			client.Stop()
+			delete(p.clients, id)
+			// Proceed to create new client below
+		} else {
+			// No change, ignore
+			return
 		}
-		return
 	}
 
 	// New Client

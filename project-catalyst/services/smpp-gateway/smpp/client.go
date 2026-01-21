@@ -54,6 +54,14 @@ func (c *Client) updateStatus(ctx context.Context, status, details string) {
 	_ = c.redisClient.Set(ctx, "vas", key, val, 24*time.Hour)
 }
 
+func (c *Client) Stop() {
+	c.logger.Info("stopping smpp client", "id", c.ID)
+	c.closing.Store(true)
+	if c.session != nil {
+		_ = c.session.Close()
+	}
+}
+
 func (c *Client) Start(ctx context.Context) {
 	c.logger.Info("starting smpp client", "addr", c.Addr)
 	
@@ -63,11 +71,13 @@ func (c *Client) Start(ctx context.Context) {
 			return
 		}
 		
+		
 		select {
 		case <-ctx.Done():
 			return
 		default:
 		}
+
 
 		c.updateStatus(ctx, "CONNECTING", "Establishing connection...")
 

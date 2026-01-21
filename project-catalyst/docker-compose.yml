@@ -84,8 +84,7 @@ services:
     environment:
       - SMPP_PORT=2775
       - WEB_PORT=8098
-      - SYSTEM_ID=smppclient1
-      - PASSWORD=password
+      - USERS=smppclient1=password
 
   workflow-engine:
     build:
