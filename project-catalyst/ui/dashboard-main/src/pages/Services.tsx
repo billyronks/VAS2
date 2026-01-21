@@ -28,6 +28,8 @@ export default function ServicesPage() {
 
     const [availableOperators, setAvailableOperators] = useState<{ id: string; name: string }[]>([]);
 
+    const [isEditing, setIsEditing] = useState(false);
+
     useEffect(() => {
         fetchServices();
         fetchOperators();
@@ -69,6 +71,25 @@ export default function ServicesPage() {
         }
     };
 
+    const openCreateModal = () => {
+        setIsEditing(false);
+        setFormData({ name: '', shortcode: '', routingType: 'flow', flowId: '', externalUrl: '', telcos: [] });
+        setIsModalOpen(true);
+    };
+
+    const handleEdit = (svc: ServiceProfile) => {
+        setIsEditing(true);
+        setFormData({
+            name: svc.name,
+            shortcode: svc.shortcode,
+            routingType: svc.externalUrl ? 'external' : 'flow',
+            flowId: svc.flowId || '',
+            externalUrl: svc.externalUrl || '',
+            telcos: svc.telcos
+        });
+        setIsModalOpen(true);
+    };
+
     const handleCreate = async (e: React.FormEvent) => {
         e.preventDefault();
         try {
@@ -83,8 +104,10 @@ export default function ServicesPage() {
 
             if (formData.routingType === 'flow') {
                 payload.flowId = formData.flowId;
+                payload.targetUrl = ""; // Clear targetUrl if switching to flow
             } else {
                 payload.targetUrl = formData.externalUrl; // Backend expects targetUrl
+                payload.flowId = ""; // Clear flowId if switching to remote
             }
 
             const res = await fetch('/api/v1/sdp/services', {
@@ -99,7 +122,7 @@ export default function ServicesPage() {
                 fetchServices();
                 setFormData({ name: '', shortcode: '', routingType: 'flow', flowId: '', externalUrl: '', telcos: [] });
             } else {
-                alert('Failed to create service');
+                alert('Failed to save service');
             }
         } catch (err) {
             console.error(err);
@@ -123,7 +146,7 @@ export default function ServicesPage() {
                     <h1 className="page-title">Service Registry</h1>
                     <p className="page-subtitle">Manage USSD and Voice service routing configurations</p>
                 </div>
-                <button className="btn btn-primary" onClick={() => setIsModalOpen(true)}>
+                <button className="btn btn-primary" onClick={openCreateModal}>
                     + New Service
                 </button>
             </header>
@@ -140,12 +163,13 @@ export default function ServicesPage() {
                                 <th>Networks</th>
                                 <th>Routing</th>
                                 <th>Created</th>
+                                <th>Actions</th>
                             </tr>
                         </thead>
                         <tbody>
                             {services.length === 0 ? (
                                 <tr>
-                                    <td colSpan={5} style={{ textAlign: 'center', padding: '2rem' }}>
+                                    <td colSpan={6} style={{ textAlign: 'center', padding: '2rem' }}>
                                         No services registered yet.
                                     </td>
                                 </tr>
@@ -175,6 +199,15 @@ export default function ServicesPage() {
                                         <td style={{ color: 'var(--text-muted)', fontSize: '0.875rem' }}>
                                             {new Date(svc.createdAt).toLocaleDateString()}
                                         </td>
+                                        <td>
+                                            <button
+                                                className="btn btn-sm"
+                                                style={{ background: 'transparent', border: '1px solid var(--border-color)', color: 'var(--text-color)' }}
+                                                onClick={() => handleEdit(svc)}
+                                            >
+                                                Edit
+                                            </button>
+                                        </td>
                                     </tr>
                                 ))
                             )}
@@ -188,7 +221,7 @@ export default function ServicesPage() {
                 <div className="modal-overlay" onClick={() => setIsModalOpen(false)}>
                     <div className="modal-content" onClick={e => e.stopPropagation()}>
                         <div className="modal-header">
-                            <h3>Onboard New Service</h3>
+                            <h3>{isEditing ? 'Edit Service' : 'Onboard New Service'}</h3>
                             <button className="modal-close" onClick={() => setIsModalOpen(false)}>&times;</button>
                         </div>
                         <form onSubmit={handleCreate}>
@@ -213,7 +246,10 @@ export default function ServicesPage() {
                                         value={formData.shortcode}
                                         onChange={e => setFormData({ ...formData, shortcode: e.target.value })}
                                         required
+                                        disabled={isEditing}
+                                        style={isEditing ? { opacity: 0.7, cursor: 'not-allowed' } : {}}
                                     />
+                                    {isEditing && <small style={{ color: 'var(--text-muted)' }}>Shortcode cannot be changed.</small>}
                                 </div>
 
                                 <div className="form-group">
@@ -292,7 +328,7 @@ export default function ServicesPage() {
                             </div>
                             <div className="modal-footer">
                                 <button type="button" className="btn btn-secondary" onClick={() => setIsModalOpen(false)}>Cancel</button>
-                                <button type="submit" className="btn btn-primary">Create Service</button>
+                                <button type="submit" className="btn btn-primary">{isEditing ? 'Update Service' : 'Create Service'}</button>
                             </div>
                         </form>
                     </div>
@@ -301,3 +337,4 @@ export default function ServicesPage() {
         </div>
     );
 }
+

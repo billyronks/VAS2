@@ -1,9 +1,7 @@
-node_modules
-dist
-build
-.git
-.gitignore
-*.log
+video/
+node_modules/
+dist/
+dist_locked*
 .DS_Store
+.git
 .env
-build_log.txt

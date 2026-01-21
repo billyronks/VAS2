@@ -24,7 +24,7 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
   .
 
 # Final stage
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM alpine:latest
 
 # Copy timezone data and CA certificates
 COPY --from=builder /usr/share/zoneinfo /usr/share/zoneinfo
@@ -32,9 +32,6 @@ COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 
 # Copy binary
 COPY --from=builder /out/sdp-core /usr/bin/sdp-core
-
-# Use non-root user
-USER nonroot:nonroot
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
