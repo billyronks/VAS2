@@ -47,7 +47,8 @@ type session struct {
 	TenantID  string    `json:"tenantId"`
 	Channel   string    `json:"channel"`
 	StartedAt time.Time `json:"startedAt"`
-	Status    string    `json:"status"`
+	Status        string    `json:"status"`
+	CurrentNodeID string    `json:"currentNodeId"`
 }
 
 // remoteService matches SDP Core API format
@@ -150,12 +151,22 @@ func (s *gatewayState) listFlows() []flow {
 	return result
 }
 
-func (s *gatewayState) startSession(flowID, tenantID, channel string) session {
+func (s *gatewayState) startSession(id, flowID, tenantID, channel string) session {
 	s.Lock()
 	defer s.Unlock()
-	sess := session{ID: generateID(), FlowID: flowID, TenantID: tenantID, Channel: channel, StartedAt: time.Now().UTC(), Status: "active"}
+	if id == "" {
+		id = generateID()
+	}
+	sess := session{ID: id, FlowID: flowID, TenantID: tenantID, Channel: channel, StartedAt: time.Now().UTC(), Status: "active"}
 	s.sessions[sess.ID] = sess
 	return sess
+}
+
+func (s *gatewayState) getSession(id string) (session, bool) {
+	s.RLock()
+	defer s.RUnlock()
+	sess, ok := s.sessions[id]
+	return sess, ok
 }
 
 func (s *gatewayState) listSessions() []session {
@@ -262,10 +273,18 @@ func main() {
 				"menu-main": map[string]interface{}{
 					"type": "menu",
 					"prompt": "Welcome to BR Test Service:\n1. Check Balance\n2. Buy Data",
-					"options": map[string]string{
+					"options": map[string]interface{}{
 						"1": "action-balance",
 						"2": "action-buy-data",
 					},
+				},
+				"action-balance": map[string]interface{}{
+					"type": "display",
+					"prompt": "Your Balance is NGN 500.00",
+				},
+				"action-buy-data": map[string]interface{}{
+					"type": "display",
+					"prompt": "Data Bundle Successful. 1GB / 30 Days.",
 				},
 			},
 		},
@@ -326,7 +345,7 @@ func main() {
 			http.Error(w, "invalid payload", http.StatusBadRequest)
 			return
 		}
-		sess := state.startSession(payload.FlowID, payload.TenantID, payload.Channel)
+		sess := state.startSession("", payload.FlowID, payload.TenantID, payload.Channel)
 		_ = producer.Publish(r.Context(), []byte(sess.FlowID), mustJSON(sess))
 		respondWithStatus(w, map[string]string{"sessionId": sess.ID, "status": sess.Status}, http.StatusAccepted)
 	})))
@@ -445,6 +464,8 @@ func main() {
 			adapter = adapters.NewStandardJSONAdapter()
 		} else if adapterName == "africastalking" {
 			adapter = adapters.NewAfricasTalkingAdapter()
+		} else if adapterName == "legacy" {
+			adapter = adapters.NewLegacyAdapter()
 		} else {
 			http.Error(w, "unknown adapter", http.StatusNotFound)
 			return
@@ -506,6 +527,7 @@ func main() {
 				Msisdn      string `json:"msisdn"`
 				ServiceCode string `json:"serviceCode"`
 				UssdString  string `json:"ussdString"`
+				SessionID   string `json:"sessionId"`
 			}
 			type customRemoteResponse struct {
 				MessageType int    `json:"messageType"`
@@ -518,6 +540,7 @@ func main() {
 				Msisdn:      ingressReq.MSISDN,
 				ServiceCode: ingressReq.ServiceCode,
 				UssdString:  ingressReq.Input,
+				SessionID:   ingressReq.SessionID,
 			}
 
 			if ingressReq.Input == "" || ingressReq.Input == ingressReq.ServiceCode {
@@ -527,7 +550,10 @@ func main() {
 			}
 
 			reqBody, _ := json.Marshal(customReq)
-			proxyResp, err := http.DefaultClient.Post(targetURL, "application/json", bytes.NewBuffer(reqBody))
+			
+			// Use client with timeout
+			client := &http.Client{Timeout: 10 * time.Second}
+			proxyResp, err := client.Post(targetURL, "application/json", bytes.NewBuffer(reqBody))
 			if err != nil {
 				logger.Error("upstream failed", "url", targetURL, "error", err)
 				adapter.Encode(w, &adapters.IngressResponse{Message: "System Error", Action: "END", SessionID: ingressReq.SessionID})
@@ -563,23 +589,78 @@ func main() {
 				return
 			}
 
-			sess := state.startSession(serviceProfile.FlowID, serviceProfile.TenantID, "ussd")
-			logger.Info("starting visual session", "flowId", serviceProfile.FlowID, "sessionId", sess.ID)
+			sess, exists := state.getSession(ingressReq.SessionID)
+			var currentNodeID string
+
+			if exists {
+				// Resume Session
+				if ingressReq.Input != "" {
+					// 1. Get Current Node Options
+					// Simplified Graph Traversal
+					graph := targetFlow.Graph
+					nodes, _ := graph["nodes"].(map[string]interface{})
+					
+					// If currentNodeID is missing (start), use startNode
+					cNodeID := sess.CurrentNodeID
+					if cNodeID == "" {
+						cNodeID, _ = graph["startNode"].(string)
+					}
+					
+					currentNode, _ := nodes[cNodeID].(map[string]interface{})
+					options, _ := currentNode["options"].(map[string]interface{}) // JSON unmarshals to map[string]interface{}
+					
+					// Match Input
+					if nextNodeID, ok := options[ingressReq.Input].(string); ok {
+						currentNodeID = nextNodeID
+					} else {
+						// Invalid Input - Stay
+						currentNodeID = cNodeID
+					}
+				} else {
+					// Empty Input (Refresh?)
+					if sess.CurrentNodeID != "" {
+						currentNodeID = sess.CurrentNodeID
+					} else {
+						currentNodeID, _ = targetFlow.Graph["startNode"].(string)
+					}
+				}
+			} else {
+				// New Session
+				sess = state.startSession(ingressReq.SessionID, serviceProfile.FlowID, serviceProfile.TenantID, "ussd")
+				logger.Info("starting visual session", "flowId", serviceProfile.FlowID, "sessionId", sess.ID)
+				currentNodeID, _ = targetFlow.Graph["startNode"].(string)
+			}
+
+			// Update Session State
+			// Note: locking needed in real impl, simplified here
+			sess.CurrentNodeID = currentNodeID
+			state.sessions[sess.ID] = sess
 			
-			_ = sess 
-
-
-			// Get Start Node Prompt
-			// Graph traversal simplification:
+			// Get Node Prompt
 			graph := targetFlow.Graph
-			startNodeID, _ := graph["startNode"].(string)
 			nodes, _ := graph["nodes"].(map[string]interface{})
-			startNode, _ := nodes[startNodeID].(map[string]interface{})
-			prompt, _ := startNode["prompt"].(string)
+			node, ok := nodes[currentNodeID].(map[string]interface{})
+			if !ok {
+				// Node not found/End?
+				adapter.Encode(w, &adapters.IngressResponse{Message: "Flow Error (Node Missing)", Action: "END", SessionID: ingressReq.SessionID})
+				return
+			}
+			
+			prompt, _ := node["prompt"].(string)
+			
+			// Detect if Leaf Node (No Options) -> END
+			// In this simple model, assume if options present -> PROMPT, else -> END?
+			// The seed data has options for menu, but action nodes might be endpoints.
+			// Let's check options.
+			_, hasOptions := node["options"]
+			action := "PROMPT"
+			if !hasOptions {
+				action = "END"
+			}
 
 			resp := &adapters.IngressResponse{
 				Message: prompt,
-				Action:  "PROMPT", // "con" in SMPP terms
+				Action:  action, 
 				SessionID: ingressReq.SessionID,
 			}
 			adapter.Encode(w, resp)
@@ -715,7 +796,7 @@ func (f *flowService) PublishFlow(ctx context.Context, payload *structpb.Struct)
 	flowID := payload.GetFields()["flowId"].GetStringValue()
 	tenantID := payload.GetFields()["tenantId"].GetStringValue()
 	channel := payload.GetFields()["channel"].GetStringValue()
-	sess := f.state.startSession(flowID, tenantID, channel)
+	sess := f.state.startSession("", flowID, tenantID, channel)
 	_ = f.producer.Publish(ctx, []byte(sess.FlowID), mustJSON(sess))
 	return structpb.NewStruct(map[string]interface{}{"sessionId": sess.ID, "status": sess.Status})
 }

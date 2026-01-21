@@ -67,6 +67,33 @@ services:
     build: ./services/routing
     container_name: routing
     environment:
+      - SMPP_SERVICE_NAME=smpp-gateway
+      - SMPP_ADDR=localhost:2775 
+      - SMPP_SYSTEM_ID=smppclient1
+      - SMPP_PASSWORD=password
+      - INTERACTIVE_GATEWAY_URL=http://interactive-gateway:8084
+      - DBAAS_REDIS_ADDRS=dragonfly:6379
+    depends_on:
+      - interactive-gateway
+
+  smpp-simulator:
+    image: ukarim/smscsim:latest
+    ports:
+      - "2778:2775"  # SMPP Port (Host:2778 -> Container:2775)
+      - "8098:8098"  # Web/API Port
+    environment:
+      - SMPP_PORT=2775
+      - WEB_PORT=8098
+      - SYSTEM_ID=smppclient1
+      - PASSWORD=password
+
+  workflow-engine:
+    build:
+      context: .
+      dockerfile: services/workflow-engine/Dockerfile
+    ports:
+      - "8097:8087"
+    environment:
       - KAFKA_BROKERS=kafka:9092
       - MONGODB_URI=mongodb://mongodb:27017
     depends_on:
