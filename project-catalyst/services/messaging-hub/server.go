@@ -143,26 +143,7 @@ func main() {
 	httpProvider := httpprov.New("whatsapp-1", waClient)
 	globalReg.Register(httpProvider)
 
-	// SEED DATA: MTN SMPP Provider
-	/*
-	mtnSmppCfg := smpp.Config{
-		ID:         "mtn-smpp-1",
-		Addr:       "197.210.3.229:10000",
-		User:       "BILL1348980Bulk",
-		Password:   "cde3#$%^",
-		SystemType: "Bulk", 
-		SourceAddr: "Catalyst",
-	}
-	*/
-	/*
-	mtnSmpp, err := smpp.New(logger, mtnSmppCfg)
-	if err != nil {
-		logger.Error("failed to init seed smpp provider", "error", err)
-	} else {
-		globalReg.Register(mtnSmpp)
-		logger.Info("globalRegistered seed smpp provider", "id", "mtn-smpp-1")
-	}
-	*/
+
 
 	// HELPER: Re-load providers from Redis
 	loadProviders := func() {

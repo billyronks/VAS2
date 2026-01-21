@@ -21,19 +21,24 @@ type Client struct {
 	Addr        string
 	SystemID    string
 	Password    string
+	BindMode    string
 	TargetURL   string
 	redisClient *dragonfly.Client
 	session     *gosmpp.Session
 	closing     atomic.Bool
 }
 
-func NewClient(logger *slog.Logger, id, addr, systemID, password, targetURL string, redisClient *dragonfly.Client) *Client {
+func NewClient(logger *slog.Logger, id, addr, systemID, password, bindMode, targetURL string, redisClient *dragonfly.Client) *Client {
+	if bindMode == "" {
+		bindMode = "transceiver"
+	}
 	return &Client{
 		logger:      logger,
 		ID:          id,
 		Addr:        addr,
 		SystemID:    systemID,
 		Password:    password,
+		BindMode:    bindMode,
 		TargetURL:   targetURL,
 		redisClient: redisClient,
 	}
@@ -88,9 +93,20 @@ func (c *Client) Start(ctx context.Context) {
 			SystemType: "",
 		}
 
-		// NewSession with TRX Connector
+		// Select Connector based on BindMode
+		var connector gosmpp.Connector
+		switch c.BindMode {
+		case "transmitter":
+			connector = gosmpp.TXConnector(gosmpp.NonTLSDialer, auth)
+		case "receiver":
+			connector = gosmpp.RXConnector(gosmpp.NonTLSDialer, auth)
+		default: // transceiver
+			connector = gosmpp.TRXConnector(gosmpp.NonTLSDialer, auth)
+		}
+
+		// NewSession with Dynamic Connector
 		session, err := gosmpp.NewSession(
-			gosmpp.TRXConnector(gosmpp.NonTLSDialer, auth),
+			connector,
 			gosmpp.Settings{
 				EnquireLink: 30 * time.Second,
 				ReadTimeout: 90 * time.Second,
@@ -127,7 +143,7 @@ func (c *Client) Start(ctx context.Context) {
 
 		c.session = session
 		c.logger.Info("bind successful")
-		c.updateStatus(ctx, "UP", "Bounded (Transceiver)")
+		c.updateStatus(ctx, "UP", fmt.Sprintf("Bounded (%s)", c.BindMode))
 
 		<-ctx.Done()
 		c.closing.Store(true)

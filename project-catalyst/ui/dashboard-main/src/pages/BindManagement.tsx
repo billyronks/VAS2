@@ -7,6 +7,7 @@ interface SMPPConfig {
     systemId: string;
     password: string;
     systemType: string;
+    bindMode?: string; // transceiver, transmitter, receiver
 }
 
 interface HTTPConfig {
@@ -63,7 +64,7 @@ export default function BindManagementPage() {
         name: 'New Connection',
         protocol: 'SMPP',
         status: 'active',
-        smppConfig: { addr: '', systemId: '', password: '', systemType: 'SMPP' }
+        smppConfig: { addr: '', systemId: '', password: '', systemType: 'SMPP', bindMode: 'transceiver' }
     });
 
     // "Edit Bind" State
@@ -129,7 +130,7 @@ export default function BindManagementPage() {
             name: 'New Connection',
             protocol: 'SMPP',
             status: 'active',
-            smppConfig: { addr: '', systemId: '', password: '', systemType: 'SMPP' }
+            smppConfig: { addr: '', systemId: '', password: '', systemType: 'SMPP', bindMode: 'transceiver' }
         });
         // Select first operator by default if available
         if (operators.length > 0) setNewBindOpId(operators[0].id);
@@ -185,6 +186,27 @@ export default function BindManagementPage() {
         const updatedOp = { ...op, connections: [...(op.connections || [])] };
         updatedOp.connections[connIdx] = updatedConn;
         await saveOperator(updatedOp);
+    };
+
+    const handleDelete = async (bind: FlatBind) => {
+        if (!window.confirm(`Are you sure you want to DELETE ${bind.data.name}? This cannot be undone.`)) return;
+
+        const op = operators.find(o => o.id === bind.operatorId);
+        if (!op) return;
+
+        // Remove from connections array
+        const updatedConnections = [...(op.connections || [])];
+        updatedConnections.splice(bind.connectionIndex, 1);
+
+        const updatedOp = { ...op, connections: updatedConnections };
+        await saveOperator(updatedOp);
+    };
+
+    const handleDisconnect = async (bind: FlatBind) => {
+        if (!window.confirm(`Disconnect ${bind.data.name}?`)) return;
+
+        const updatedConn = { ...bind.data, status: 'inactive' } as Connection; // Force cast if needed
+        await updateOperatorConnection(bind.operatorId, bind.connectionIndex, updatedConn);
     };
 
     const saveOperator = async (op: Operator) => {
@@ -310,6 +332,22 @@ export default function BindManagementPage() {
                                                 >
                                                     Reconnect
                                                 </button>
+                                                <button
+                                                    className="btn btn-secondary"
+                                                    style={{ padding: '0.25rem 0.5rem', fontSize: '0.8rem', borderColor: '#f0ad4e', color: '#f0ad4e' }}
+                                                    onClick={() => handleDisconnect(bind)}
+                                                    title="Set Inactive"
+                                                >
+                                                    Disc.
+                                                </button>
+                                                <button
+                                                    className="btn btn-secondary"
+                                                    style={{ padding: '0.25rem 0.5rem', fontSize: '0.8rem', borderColor: '#d9534f', color: '#d9534f' }}
+                                                    onClick={() => handleDelete(bind)}
+                                                    title="Permanently Delete"
+                                                >
+                                                    Del
+                                                </button>
                                             </div>
                                         </td>
                                     </tr>
@@ -367,7 +405,7 @@ export default function BindManagementPage() {
                                             setNewBindForm({
                                                 ...newBindForm,
                                                 protocol: proto,
-                                                smppConfig: proto === 'SMPP' ? { addr: '', systemId: '', password: '', systemType: 'SMPP' } : undefined,
+                                                smppConfig: proto === 'SMPP' ? { addr: '', systemId: '', password: '', systemType: 'SMPP', bindMode: 'transceiver' } : undefined,
                                                 httpConfig: proto === 'HTTP' ? { url: '' } : undefined
                                             });
                                         }}
@@ -382,6 +420,18 @@ export default function BindManagementPage() {
                                         <div className="form-group">
                                             <label>Host:Port</label>
                                             <input className="form-input" value={newBindForm.smppConfig.addr} onChange={e => setNewBindForm({ ...newBindForm, smppConfig: { ...newBindForm.smppConfig!, addr: e.target.value } })} required placeholder="smpp-sim:2775" />
+                                        </div>
+                                        <div className="form-group">
+                                            <label>Bind Mode</label>
+                                            <select
+                                                className="form-input"
+                                                value={newBindForm.smppConfig.bindMode || 'transceiver'}
+                                                onChange={e => setNewBindForm({ ...newBindForm, smppConfig: { ...newBindForm.smppConfig!, bindMode: e.target.value } })}
+                                            >
+                                                <option value="transceiver">Transceiver</option>
+                                                <option value="transmitter">Transmitter</option>
+                                                <option value="receiver">Receiver</option>
+                                            </select>
                                         </div>
                                         <div className="form-group">
                                             <label>System ID</label>
@@ -457,7 +507,7 @@ export default function BindManagementPage() {
                                                 setEditForm({
                                                     ...editForm,
                                                     protocol: newProto,
-                                                    smppConfig: editForm.smppConfig || { addr: '', systemId: '', password: '', systemType: 'SMPP' },
+                                                    smppConfig: editForm.smppConfig || { addr: '', systemId: '', password: '', systemType: 'SMPP', bindMode: 'transceiver' },
                                                     httpConfig: undefined
                                                 });
                                             } else {
@@ -489,6 +539,21 @@ export default function BindManagementPage() {
                                                 })}
                                                 placeholder="127.0.0.1:2775"
                                             />
+                                        </div>
+                                        <div className="form-group">
+                                            <label>Bind Mode</label>
+                                            <select
+                                                className="form-input"
+                                                value={editForm.smppConfig.bindMode || 'transceiver'}
+                                                onChange={e => setEditForm({
+                                                    ...editForm,
+                                                    smppConfig: { ...editForm.smppConfig!, bindMode: e.target.value }
+                                                })}
+                                            >
+                                                <option value="transceiver">Transceiver</option>
+                                                <option value="transmitter">Transmitter</option>
+                                                <option value="receiver">Receiver</option>
+                                            </select>
                                         </div>
                                         <div className="form-group">
                                             <label>System ID (Username)</label>

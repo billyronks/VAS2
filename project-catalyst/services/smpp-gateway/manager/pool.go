@@ -17,6 +17,7 @@ type SMPPConfig struct {
 	SystemID   string `json:"systemId"`
 	Password   string `json:"password"`
 	SystemType string `json:"systemType"`
+	BindMode   string `json:"bindMode"`
 }
 
 type Pool struct {
@@ -73,6 +74,8 @@ func (p *Pool) Sync(ctx context.Context, apiURL string) error {
 
 	p.logger.Info("fetched operators", "count", len(operators))
 
+	activeIDs := make(map[string]bool)
+
 	for _, op := range operators {
 		// Iterate connections
 		for _, conn := range op.Connections {
@@ -81,9 +84,21 @@ func (p *Pool) Sync(ctx context.Context, apiURL string) error {
 					continue
 				}
 				p.AddOrUpdate(conn.ID, *conn.SMPPConfig)
+				activeIDs[conn.ID] = true
 			}
 		}
 	}
+
+	// Garbage Collection: Remove stale connections
+	p.mu.Lock()
+	for id, client := range p.clients {
+		if !activeIDs[id] {
+			p.logger.Info("removing stale connection", "id", id)
+			client.Stop()
+			delete(p.clients, id)
+		}
+	}
+	p.mu.Unlock()
 
 	return nil
 }
@@ -94,8 +109,8 @@ func (p *Pool) AddOrUpdate(id string, cfg SMPPConfig) {
 
 	// Check if exists
 	if client, exists := p.clients[id]; exists {
-		// Check for ANY config change (Addr, SystemID, Password)
-		if client.Addr != cfg.Addr || client.SystemID != cfg.SystemID || client.Password != cfg.Password {
+		// Check for ANY config change (Addr, SystemID, Password, BindMode)
+		if client.Addr != cfg.Addr || client.SystemID != cfg.SystemID || client.Password != cfg.Password || client.BindMode != cfg.BindMode {
 			p.logger.Info("config changed, restarting client", "id", id)
 			client.Stop()
 			delete(p.clients, id)
@@ -107,7 +122,7 @@ func (p *Pool) AddOrUpdate(id string, cfg SMPPConfig) {
 	}
 
 	// New Client
-	client := smpp.NewClient(p.logger, id, cfg.Addr, cfg.SystemID, cfg.Password, p.targetURL, p.redisClient)
+	client := smpp.NewClient(p.logger, id, cfg.Addr, cfg.SystemID, cfg.Password, cfg.BindMode, p.targetURL, p.redisClient)
 	p.clients[id] = client
 	go client.Start(context.Background())
 	p.logger.Info("started new smpp client", "id", id)

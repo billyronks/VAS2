@@ -78,6 +78,7 @@ type SMPPConfig struct {
 	SystemID   string `json:"systemId" bson:"system_id"`
 	Password   string `json:"password" bson:"password"`
 	SystemType string `json:"systemType" bson:"system_type"`
+	BindMode   string `json:"bindMode" bson:"bind_mode"` // "transceiver", "transmitter", "receiver"
 }
 
 type ConnectionStatus struct {
