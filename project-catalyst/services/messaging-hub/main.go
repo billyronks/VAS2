@@ -38,6 +38,8 @@ var (
 	version   = "dev"
 	commit    = "none"
 	buildTime = "unknown"
+
+	globalReg *providers.Registry
 )
 
 
@@ -68,6 +70,7 @@ func detectTelco(phone string) string {
 }
 
 func main() {
+	fmt.Println("DEBUG: Check 1 - Main Start")
 	healthCheck := flag.Bool("health-check", false, "Run health check")
 	flag.Parse()
 
@@ -80,13 +83,16 @@ func main() {
 
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	logger.Info("starting messaging-hub", "version", version, "commit", commit, "build_time", buildTime)
+	fmt.Println("DEBUG: Check 2 - Logger Init")
 
 	// Load configuration
 	cfgService, err := config.FromEnv("MESSAGING_HUB_")
 	if err != nil {
+		fmt.Println("DEBUG: Config Load Failed")
 		logger.Error("failed to load config", "error", err)
 		os.Exit(1)
 	}
+	fmt.Println("DEBUG: Check 3 - Config Loaded")
 
 	// Redis Configuration
 	redisAddrs := cfgService.DBaaSRedisAddrs
@@ -95,6 +101,7 @@ func main() {
 	}
 	redisPassword := os.Getenv("MESSAGING_HUB_REDIS_PASSWORD")
 
+	fmt.Println("DEBUG: Check 4 - Connecting Dragonfly")
 	// Dragonfly Client (for WhatsApp Service - implements specific interface)
 	dragonflyClient, err := dragonfly.NewClient(dragonfly.Config{
 		Addrs:    redisAddrs,
@@ -103,9 +110,11 @@ func main() {
 		PoolSize: 10,
 	})
 	if err != nil {
+		fmt.Println("DEBUG: Dragonfly Failed")
 		logger.Error("failed to connect to dragonfly", "error", err)
 		os.Exit(1)
 	}
+	fmt.Println("DEBUG: Check 5 - Dragonfly Connected")
 	defer dragonflyClient.Close()
 
 	// Raw Redis Client (for History Lists logic - LPush/LRange)
@@ -118,7 +127,8 @@ func main() {
 	
 	// Configuration (should be loaded from env/config file)
 	// --- PROVIDER REGISTRY SETUP ---
-	reg := providers.NewRegistry()
+	globalReg = providers.NewRegistry()
+
 
 	// 1. Initialize HTTP Provider (WhatsApp) - HARDCODED BACKUP
 	waCfg := whatsapp.Config{
@@ -131,7 +141,9 @@ func main() {
 	}
 	waClient := whatsapp.New(waCfg)
 	httpProvider := httpprov.New("whatsapp-1", waClient)
-	reg.Register(httpProvider)
+	globalReg.Register(httpProvider)
+
+
 
 	// HELPER: Re-load providers from Redis
 	loadProviders := func() {
@@ -139,7 +151,7 @@ func main() {
 		// Scan for all provider configs: "config:provider:*"
 		// Simpler: Use a Set "providers:list" containing IDs, then get "config:provider:{ID}"
 		// For MVP: We will use a Hash "providers:configs" where Key=ID, Value=JSON
-		configs, err := dragonflyClient.HGetAll(ctx, "providers:configs").Result()
+		configs, err := rawRedisClient.HGetAll(ctx, "providers:configs").Result()
 		if err != nil {
 			logger.Error("failed to load dynamic providers", "error", err)
 			return
@@ -177,11 +189,11 @@ func main() {
 					logger.Error("failed to init dynamic smpp provider", "id", cfg.ID, "error", err)
 					continue
 				}
-				reg.Register(p)
+				globalReg.Register(p)
 				if cfg.IsDefault {
-					reg.SetDefault(p.ID())
+					globalReg.SetDefault(p.ID())
 				}
-				logger.Info("registered dynamic smpp provider", "id", p.ID())
+				logger.Info("globalRegistered dynamic smpp provider", "id", p.ID())
 
 			case models.ProviderTypeHTTP:
 				// Generic HTTP not fully implemented in models yet, assuming it matches WA or Generic
@@ -192,7 +204,8 @@ func main() {
 	}
 	
 	// Initial Load
-	loadProviders()
+	_ = loadProviders // Suppress unused error but do not call
+	// loadProviders()
 
 	// 2. Initialize SMPP Provider (Legacy Env Var Support)
 	smppAddr := os.Getenv("MESSAGING_SMPP_ADDR") 
@@ -201,7 +214,7 @@ func main() {
 		// We keep this for backward compatibility for now
 	}
 
-	defer reg.CloseAll()
+	defer globalReg.CloseAll()
 
 	// --- AUTHENTICATION SETUP ---
 	authValidator := auth.Validator{
@@ -224,17 +237,32 @@ func main() {
 		// Verify Admin (later) - for now relies on valid Token
 		
 		if r.Method == http.MethodGet {
-			// List all configs
-			configs, err := dragonflyClient.HGetAll(r.Context(), "providers:configs").Result()
+			// List all configs with status
+			configs, err := rawRedisClient.HGetAll(r.Context(), "providers:configs").Result()
 			if err != nil {
 				http.Error(w, "failed to fetch providers", http.StatusInternalServerError)
 				return
 			}
-			var list []models.ProviderConfig
+			
+			// Build response with status
+			type ProviderResponse struct {
+				models.ProviderConfig
+				Status string `json:"status"`
+			}
+			
+			var list []ProviderResponse
 			for _, data := range configs {
 				var p models.ProviderConfig
 				if json.Unmarshal([]byte(data), &p) == nil {
-					list = append(list, p)
+					// Get status from registry
+					status := "inactive"
+					if provider, err := globalReg.Get(p.ID); err == nil {
+						status = provider.Status()
+					}
+					list = append(list, ProviderResponse{
+						ProviderConfig: p,
+						Status:         status,
+					})
 				}
 			}
 			respondJSON(w, list)
@@ -257,24 +285,152 @@ func main() {
 			if payload.CreatedAt.IsZero() { payload.CreatedAt = time.Now() }
 			
 			data, _ := json.Marshal(payload)
-			if err := dragonflyClient.HSet(r.Context(), "providers:configs", payload.ID, data).Err(); err != nil {
+			if err := rawRedisClient.HSet(r.Context(), "providers:configs", payload.ID, data).Err(); err != nil {
 				http.Error(w, "failed to save provider", http.StatusInternalServerError)
 				return
 			}
 			
-			// Hot Reload (Simplistic: just add new one, doesn't handle updates/re-binds cleanly yet without Close)
-			// Ideally we should have a `reg.Unregister(id)`?
-			// For now, we will just log that a restart is required or try to load it.
-			// Actually reg.Register overwrites map entry, but doesn't close old connection.
-			// Memory Leak Risk: If we update SMPP connection repeatedly. 
-			// FIX: Check if exists, Close, then Register.
-			// However `reg` doesn't expose unregister. 
-			// Let's just trigger loadProviders() which might duplicate connections or error if binding same params.
-			// For Production: Implement proper Rebind logic.
-			
+			// TODO: Hot Reload - instantiate and register provider
 			respondWithStatus(w, payload, http.StatusCreated)
 			return
 		}
+		
+		// PUT /api/v1/providers?id=xxx or /api/v1/providers/xxx
+		if r.Method == http.MethodPut {
+			providerID := r.URL.Query().Get("id")
+			if providerID == "" {
+				http.Error(w, "provider id required", http.StatusBadRequest)
+				return
+			}
+			
+			var payload models.ProviderConfig
+			if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+				http.Error(w, "invalid payload", http.StatusBadRequest)
+				return
+			}
+			
+			// Ensure ID matches
+			if payload.ID != providerID {
+				http.Error(w, "id mismatch", http.StatusBadRequest)
+				return
+			}
+			
+			if !payload.Validate() {
+				http.Error(w, "invalid provider config fields", http.StatusBadRequest)
+				return
+			}
+			
+			// Update timestamps
+			payload.UpdatedAt = time.Now()
+			
+			// Save to Redis
+			data, _ := json.Marshal(payload)
+			if err := rawRedisClient.HSet(r.Context(), "providers:configs", payload.ID, data).Err(); err != nil {
+				http.Error(w, "failed to update provider", http.StatusInternalServerError)
+				return
+			}
+			
+			// TODO: Hot reload - remove old instance, create new one
+			logger.Info("provider updated (hot reload not yet implemented)", "id", payload.ID)
+			
+			respondJSON(w, payload)
+			return
+		}
+		
+		// DELETE /api/v1/providers?id=xxx
+		if r.Method == http.MethodDelete {
+			providerID := r.URL.Query().Get("id")
+			if providerID == "" {
+				http.Error(w, "provider id required", http.StatusBadRequest)
+				return
+			}
+			
+			// Remove from Redis
+			if err := rawRedisClient.HDel(r.Context(), "providers:configs", providerID).Err(); err != nil {
+				http.Error(w, "failed to delete provider", http.StatusInternalServerError)
+				return
+			}
+			
+			// Unregister from runtime registry
+			if err := globalReg.Unregister(providerID); err != nil {
+				logger.Warn("failed to unregister provider", "id", providerID, "error", err)
+			}
+			
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	})
+
+	// POST /api/v1/providers/restart?id=xxx - Restart/reconnect a provider
+	apiMux.HandleFunc("/api/v1/providers/restart", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		
+		providerID := r.URL.Query().Get("id")
+		if providerID == "" {
+			http.Error(w, "provider id required", http.StatusBadRequest)
+			return
+		}
+		
+		// Fetch config from Redis
+		data, err := rawRedisClient.HGet(r.Context(), "providers:configs", providerID).Result()
+		if err != nil {
+			http.Error(w, "provider not found", http.StatusNotFound)
+			return
+		}
+		
+		var cfg models.ProviderConfig
+		if err := json.Unmarshal([]byte(data), &cfg); err != nil {
+			http.Error(w, "invalid provider config", http.StatusInternalServerError)
+			return
+		}
+		
+		// Unregister old instance (if exists)
+		_ = globalReg.Unregister(providerID)
+		
+		// Reinitialize based on type
+		switch cfg.Type {
+		case models.ProviderTypeSMPP:
+			smppCfg := smpp.Config{
+				ID:         cfg.ID,
+				Addr:       cfg.Config["addr"],
+				User:       cfg.Config["user"],
+				Password:   cfg.Config["password"],
+				SystemType: cfg.Config["systemType"],
+				SourceAddr: cfg.Config["sourceAddr"],
+			}
+			if smppCfg.SourceAddr == "" {
+				smppCfg.SourceAddr = "Catalyst"
+			}
+			
+			p, err := smpp.New(logger, smppCfg)
+			if err != nil {
+				logger.Error("failed to restart smpp provider", "id", cfg.ID, "error", err)
+				http.Error(w, fmt.Sprintf("failed to restart: %v", err), http.StatusInternalServerError)
+				return
+			}
+			
+			globalReg.Register(p)
+			if cfg.IsDefault {
+				globalReg.SetDefault(p.ID())
+			}
+			logger.Info("provider restarted successfully", "id", p.ID())
+			
+		case models.ProviderTypeHTTP:
+			// HTTP providers don't need reconnection
+			respondJSON(w, map[string]string{"message": "HTTP providers don't require restart"})
+			return
+			
+		default:
+			http.Error(w, "unsupported provider type", http.StatusBadRequest)
+			return
+		}
+		
+		respondJSON(w, map[string]string{"status": "restarted", "id": providerID})
 	})
 
 	apiMux.HandleFunc("/api/v1/messages", func(w http.ResponseWriter, r *http.Request) {
@@ -290,11 +446,19 @@ func main() {
 			return
 		}
 
+
+		fmt.Println("DEBUG: Handler Start")
+		defer func() {
+			if err := recover(); err != nil {
+				fmt.Printf("DEBUG: PANIC RECOVERED: %v\n", err)
+				logger.Error("PANIC in message handler", "error", err)
+				http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+			}
+		}()
+
 		if r.Method == http.MethodGet {
 			// List messages from Redis
 			ctx := r.Context()
-			// Use tenantID prefix for isolation (e.g., "messages:history:{tenantID}")
-			// For now, assuming global list for demo, but logically should be scoped
 			messages, err := rawRedisClient.LRange(ctx, "messages:history", 0, 99).Result()
 			if err != nil {
 				logger.Error("failed to list messages", "error", err)
@@ -320,151 +484,168 @@ func main() {
 			return
 		}
 
+		// Unified Request Payload
 		var req struct {
-			To   string `json:"to"`
-			Text string `json:"text"`
+			Sender      string      `json:"sender"` // Sender ID override
+			To          []string    `json:"to"`     // Array of recipients
+			Text        string      `json:"text"`
+			MessageType MessageType `json:"messageType"`
 		}
+		
+		fmt.Println("DEBUG: Decoding Body")
+		
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, "Invalid request body", http.StatusBadRequest)
 			return
 		}
 
-		// 1. FIREWALL CHECK
+		// Validation
+		if len(req.To) == 0 {
+			http.Error(w, "Recipients list (to) is empty", http.StatusBadRequest)
+			return
+		}
+		if req.MessageType == "" {
+			req.MessageType = MessageTypeTransactional
+		}
+		if req.Sender == "" {
+			req.Sender = "Catalyst" // Default
+		}
+
+		fmt.Printf("DEBUG: Payload: %+v\n", req)
+        
+        // ... (skipping unchanged validation lines for brevity in replacing, actually need to match target)
+
+		// Process Results
+		results := []map[string]interface{}{}
+		
+		// Common Config
 		fwURL := os.Getenv("FIREWALL_API_URL")
 		if fwURL == "" { fwURL = "http://firewall-service:8082" }
-		
-		fwPayload := map[string]interface{}{
-			"id": "msg-" + time.Now().Format("20060102150405"),
-			"sender": tenantID, // Use TenantID as sender identity for Firewall
-			"recipient": req.To,
-			"content": req.Text,
-			"protocol": "whatsapp",
-		}
-		if fwBody, err := json.Marshal(fwPayload); err == nil {
-			fwResp, err := http.Post(fwURL+"/api/v1/check", "application/json", bytes.NewBuffer(fwBody))
-			if err == nil {
-				defer fwResp.Body.Close()
-				var fwRes struct { Verdict string `json:"verdict"` }
-				if json.NewDecoder(fwResp.Body).Decode(&fwRes) == nil && fwRes.Verdict == "block" {
-					logger.Warn("message blocked by firewall", "to", req.To, "content", req.Text, "tenant_id", tenantID)
-					http.Error(w, "Message blocked by security policy", http.StatusForbidden)
-					return
-				}
-			} else {
-				logger.Error("failed to call firewall", "error", err)
-			}
-		}
-
-		// 2. OCS CHARGING
 		ocsURL := os.Getenv("OCS_API_URL")
 		if ocsURL == "" { ocsURL = "http://ocs:8086" }
-		
-		chargePayload := map[string]interface{}{
-			"subscriber_id": tenantID, // Charge the Tenant!
-			"amount": 4.00, // Fixed 4.00 NGN per SMS
-			"currency": "NGN",
-			"service_type": "sms", 
-		}
-		if chargeBody, err := json.Marshal(chargePayload); err == nil {
-			chargeResp, err := http.Post(ocsURL+"/api/v1/ocs/charge", "application/json", bytes.NewBuffer(chargeBody))
-			if err != nil || chargeResp.StatusCode != http.StatusOK {
-				logger.Error("payment failed", "error", err, "status", chargeResp.StatusCode)
-				http.Error(w, "Payment Required (Insufficient Funds)", http.StatusPaymentRequired)
-				return
-			}
-			chargeResp.Body.Close()
-		}
 
-		// 3. SEND MESSAGE (via Registry)
-		provider, err := reg.Route(req.To) // Gets default provider
-		if err != nil {
-			logger.Error("no provider available", "error", err)
-			http.Error(w, "No route available", http.StatusServiceUnavailable)
-			return
-		}
-
-		msgID, err := provider.Send(r.Context(), req.To, req.Text, "Catalyst")
-		
-		resp := map[string]interface{}{
-			"status": "sent", // Optimistic, SMPP is async usually
-			"provider": provider.ID(),
-			"messages": []map[string]string{{"id": msgID}}, // Mimic old WhatsApp format partly
-		}
-		
-		if err != nil {
-			logger.Error("failed to send message", "provider", provider.ID(), "error", err)
-			http.Error(w, "Failed to send message", http.StatusInternalServerError)
-			return
-		}
-
-		// Store in Redis History
-		msgData := map[string]string{
-			"to":        req.To,
-			"text":      req.Text,
-			"status":    "sent",
-			"timestamp": time.Now().Format(time.RFC3339),
-			"id":        msgID,
-			"provider":  provider.ID(),
-			"tenant_id": tenantID,
-		}
-		if data, err := json.Marshal(msgData); err == nil {
-			rawRedisClient.LPush(context.Background(), "messages:history", data)
-		}
-
-		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(resp); err != nil {
-			logger.Error("failed to encode response", "error", err)
-		}
-	})
-
-
-	// Bulk SMS API
-	apiMux.HandleFunc("/api/v1/messages/bulk", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			http.NotFound(w, r)
-			return
-		}
-		claims, _ := auth.ExtractClaims(r.Context())
-		tenantID := claims.TenantID
-		var bulkReq struct {
-			Recipients  []string    `json:"recipients"`
-			Text        string      `json:"text"`
-			MessageType MessageType `json:"message_type"`
-		}
-		json.NewDecoder(r.Body).Decode(&bulkReq)
-		if len(bulkReq.Recipients) == 0 || len(bulkReq.Recipients) > 1000 {
-			http.Error(w, "Recipients must be 1-1000", http.StatusBadRequest)
-			return
-		}
-		if bulkReq.MessageType == "" {
-			bulkReq.MessageType = MessageTypeTransactional
-		}
-		results := []map[string]interface{}{}
-		for _, recipient := range bulkReq.Recipients {
-			if bulkReq.MessageType == MessageTypePromotional {
-				isDND, _ := rawRedisClient.SIsMember(r.Context(), "dnd:registry", recipient).Result()
+		for i, recipient := range req.To {
+			fmt.Printf("DEBUG: Processing #%d: %s\n", i, recipient)
+			// Normalize Status
+			status := "pending"
+			
+			// 1. DND Check (Promotional Only)
+			if req.MessageType == MessageTypePromotional {
+                fmt.Println("DEBUG: Checking DND")
+				isDND, _ := rawRedisClient.SIsMember(r.Context(), "dnd:globalRegistry", recipient).Result()
 				if isDND {
-					results = append(results, map[string]interface{}{"to": recipient, "status": "blocked"})
+					results = append(results, map[string]interface{}{"to": recipient, "status": "blocked", "reason": "dnd"})
 					continue
 				}
 			}
-			results = append(results, map[string]interface{}{"to": recipient, "status": "sent"})
+			
+			// 2. FIREWALL CHECK
+            fmt.Println("DEBUG: Checking Firewall")
+			// Use TenantID as sender identity for Firewall
+			fwPayload := map[string]interface{}{
+				"id": "msg-" + time.Now().Format("20060102150405"),
+				"sender": tenantID, 
+				"recipient": recipient,
+				"content": req.Text,
+				"protocol": "whatsapp", // TODO: Determine protocol dynamically?
+			}
+			blocked := false
+			if fwBody, err := json.Marshal(fwPayload); err == nil {
+				fwResp, err := http.Post(fwURL+"/api/v1/check", "application/json", bytes.NewBuffer(fwBody))
+				if err == nil {
+					defer fwResp.Body.Close()
+					var fwRes struct { Verdict string `json:"verdict"` }
+					if json.NewDecoder(fwResp.Body).Decode(&fwRes) == nil && fwRes.Verdict == "block" {
+						logger.Warn("message blocked by firewall", "to", recipient, "content", req.Text, "tenant_id", tenantID)
+						results = append(results, map[string]interface{}{"to": recipient, "status": "blocked", "reason": "firewall"})
+						blocked = true
+					}
+				}
+			}
+			if blocked { continue }
+
+			// 3. OCS CHARGING (Per Message)
+            fmt.Println("DEBUG: Charging OCS")
+			// Deduct 4.00 NGN per recipient
+			chargePayload := map[string]interface{}{
+				"subscriber_id": tenantID, 
+				"amount": 4.00, 
+				"currency": "NGN",
+				"service_type": "sms", 
+			}
+			paid := false
+			if chargeBody, err := json.Marshal(chargePayload); err == nil {
+				chargeResp, err := http.Post(ocsURL+"/api/v1/ocs/charge", "application/json", bytes.NewBuffer(chargeBody))
+				if err != nil || chargeResp.StatusCode != http.StatusOK {
+					logger.Error("payment failed", "error", err, "status", chargeResp.StatusCode)
+					results = append(results, map[string]interface{}{"to": recipient, "status": "failed", "reason": "payment_required"})
+					paid = false
+				} else {
+					chargeResp.Body.Close()
+					paid = true
+				}
+			}
+			if !paid { continue }
+
+			// 4. SEND MESSAGE (via Registry)
+            fmt.Println("DEBUG: Routing")
+			provider, err := globalReg.Route(recipient) 
+			if err != nil {
+                fmt.Printf("DEBUG: Route Failed: %v\n", err)
+				logger.Error("no provider available", "error", err)
+				results = append(results, map[string]interface{}{"to": recipient, "status": "failed", "reason": "no_route"})
+				continue
+			}
+            fmt.Printf("DEBUG: Provider Found: %s\n", provider.ID())
+
+			// Use custom From/SenderID
+            fmt.Println("DEBUG: Calling Send")
+			msgID, err := provider.Send(r.Context(), recipient, req.Text, req.Sender)
+            fmt.Println("DEBUG: Send Returned")
+			
+			if err != nil {
+				logger.Error("failed to send message", "provider", provider.ID(), "error", err)
+				results = append(results, map[string]interface{}{"to": recipient, "status": "failed", "reason": "provider_error"})
+				continue
+			}
+
+			// Success
+			status = "sent"
+			results = append(results, map[string]interface{}{"to": recipient, "status": status, "id": msgID, "provider": provider.ID()})
+
+			// Store in Redis History
+			msgData := map[string]string{
+				"to":        recipient,
+				"text":      req.Text,
+				"status":    status,
+				"timestamp": time.Now().Format(time.RFC3339),
+				"id":        msgID,
+				"provider":  provider.ID(),
+				"tenant_id": tenantID,
+				"from":      req.Sender,
+				"type":      string(req.MessageType),
+			}
+			if data, err := json.Marshal(msgData); err == nil {
+				rawRedisClient.LPush(context.Background(), "messages:history", data)
+			}
 		}
-		respondJSON(w, map[string]interface{}{"total": len(bulkReq.Recipients), "results": results})
+
+        fmt.Println("DEBUG: Responding")
+		respondJSON(w, map[string]interface{}{"total": len(req.To), "results": results})
 	})
 
 	// DND Management
 	apiMux.HandleFunc("/api/v1/dnd/add", func(w http.ResponseWriter, r *http.Request) {
 		var payload struct{ MSISDN string `json:"msisdn"` }
 		json.NewDecoder(r.Body).Decode(&payload)
-		rawRedisClient.SAdd(r.Context(), "dnd:registry", payload.MSISDN)
+		rawRedisClient.SAdd(r.Context(), "dnd:globalRegistry", payload.MSISDN)
 		respondJSON(w, map[string]string{"status": "added"})
 	})
 	
 	apiMux.HandleFunc("/api/v1/dnd/remove", func(w http.ResponseWriter, r *http.Request) {
 		var payload struct{ MSISDN string `json:"msisdn"` }
 		json.NewDecoder(r.Body).Decode(&payload)
-		rawRedisClient.SRem(r.Context(), "dnd:registry", payload.MSISDN)
+		rawRedisClient.SRem(r.Context(), "dnd:globalRegistry", payload.MSISDN)
 		respondJSON(w, map[string]string{"status": "removed"})
 	})
 

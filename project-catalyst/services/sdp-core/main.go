@@ -417,11 +417,13 @@ func main() {
 		if r.Method == http.MethodPost || r.Method == http.MethodPut {
 			var op Operator
 			if err := json.NewDecoder(r.Body).Decode(&op); err != nil {
+				logger.Error("operators api decode failed", "error", err)
 				http.Error(w, "invalid payload", http.StatusBadRequest)
 				return
 			}
 			// Validation
 			if op.Name == "" || op.MCC == "" {
+				logger.Warn("operators api validation failed", "name", op.Name, "mcc", op.MCC)
 				http.Error(w, "name and mcc required", http.StatusBadRequest)
 				return
 			}
@@ -445,9 +447,11 @@ func main() {
 			}
 
 			if err := state.saveOperator(op); err != nil {
+				logger.Error("operators api save failed", "error", err)
 				http.Error(w, "failed to save operator", http.StatusInternalServerError)
 				return
 			}
+			logger.Info("operator saved successfully", "id", op.ID, "name", op.Name)
 			respondWithStatus(w, op, http.StatusCreated)
 			return
 		}

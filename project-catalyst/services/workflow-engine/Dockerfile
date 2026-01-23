@@ -12,6 +12,7 @@ WORKDIR /app/services/workflow-engine
 ENV GOWORK=off
 
 RUN go mod download
+RUN go mod tidy
 
 RUN CGO_ENABLED=0 GOOS=linux go build -o /workflow-engine .
 

@@ -21,6 +21,7 @@ WORKDIR /build/services/ocs
 ENV GOWORK=off
 
 # Download dependencies
+RUN go mod tidy
 RUN go mod download
 
 # Build arguments for version info
