@@ -1,0 +1,15 @@
+#!/usr/bin/expect -f
+
+set timeout 70
+set password "Solaro"
+
+# Monitor Port 80 (HTTP) and 443 (HTTPS) for 60 seconds
+spawn ssh -o StrictHostKeyChecking=no solaro@102.217.214.105 "echo $password | sudo -S timeout 60s tcpdump -i any 'port 80 or port 443' and not src 127.0.0.1 -n -U > /tmp/domain_traffic.txt 2>&1"
+
+expect {
+    "password:" {
+        send "$password\r"
+        exp_continue
+    }
+    eof
+}

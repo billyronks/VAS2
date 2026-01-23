@@ -1,0 +1,15 @@
+#!/usr/bin/expect -f
+
+set timeout 70
+set password "Solaro"
+
+# Run tcpdump for 60 seconds, writing to /tmp/ingress_traffic.txt
+spawn ssh -o StrictHostKeyChecking=no solaro@102.217.214.105 "echo $password | sudo -S timeout 60s tcpdump -i any port 8094 and not src 127.0.0.1 -n -U > /tmp/ingress_traffic.txt 2>&1"
+
+expect {
+    "password:" {
+        send "$password\r"
+        exp_continue
+    }
+    eof
+}

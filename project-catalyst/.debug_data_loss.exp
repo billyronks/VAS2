@@ -1,0 +1,24 @@
+#!/usr/bin/expect -f
+
+set timeout 20
+set password "Solaro"
+
+# 1. Query Operators directly from SDP Core (Port 8080)
+spawn ssh -o StrictHostKeyChecking=no solaro@102.217.214.105 "curl -s http://localhost:8080/api/v1/operators"
+expect {
+    "password:" {
+        send "$password\r"
+        exp_continue
+    }
+    eof
+}
+
+# 2. Check failed requests in dashboard-ui (Nginx) logs
+spawn ssh -o StrictHostKeyChecking=no solaro@102.217.214.105 "docker logs project-catalyst-dashboard-ui-1 --tail 50"
+expect {
+    "password:" {
+        send "$password\r"
+        exp_continue
+    }
+    eof
+}

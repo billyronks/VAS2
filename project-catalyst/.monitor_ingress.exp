@@ -1,0 +1,25 @@
+#!/usr/bin/expect -f
+
+set timeout 60
+set password "Solaro"
+
+# Run tcpdump for 20 seconds, filtering for port 8094 and excluding localhost
+spawn ssh -o StrictHostKeyChecking=no solaro@102.217.214.105 "sudo tcpdump -i any port 8094 and not src 127.0.0.1 -c 10 -n"
+
+expect {
+    "password:" {
+        send "$password\r"
+        exp_continue
+    }
+    # Match any IP that is NOT localhost
+    -re "IP (\[0-9]+\.\[0-9]+\.\[0-9]+\.\[0-9]+).+ > .+:8094" {
+        set src_ip $expect_out(1,string)
+        puts "\nTRAFFIC_DETECTED_FROM: $src_ip"
+        exit 0
+    }
+    timeout {
+        puts "\nNO_EXTERNAL_TRAFFIC_DETECTED"
+        exit 1
+    }
+    eof
+}

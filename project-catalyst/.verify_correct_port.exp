@@ -1,0 +1,30 @@
+#!/usr/bin/expect -f
+
+set timeout 20
+set password "Solaro"
+
+# Generate traffic on correct port 8094
+spawn ssh -o StrictHostKeyChecking=no solaro@102.217.214.105 "curl -s http://localhost:8094/api/v1/stats"
+expect {
+    "password:" {
+        send "$password\r"
+        exp_continue
+    }
+    eof
+}
+
+# Check metrics
+spawn ssh -o StrictHostKeyChecking=no solaro@102.217.214.105 "curl -s http://localhost:9104/metrics | grep http_requests_total"
+expect {
+    "password:" {
+        send "$password\r"
+        exp_continue
+    }
+    "http_requests_total" {
+        puts "\nSUCCESS: Found metric http_requests_total"
+        exit 0
+    }
+    eof
+}
+puts "\nFAILURE: Metric http_requests_total NOT found"
+exit 1

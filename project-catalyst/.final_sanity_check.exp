@@ -1,0 +1,20 @@
+#!/usr/bin/expect -f
+
+set timeout 20
+set password "Solaro"
+
+# 1. Generate Traffic
+spawn ssh -o StrictHostKeyChecking=no solaro@102.217.214.105 "curl -s http://localhost:8094/api/v1/stats"
+expect { "password:" { send "$password\r" } eof }
+
+# 2. Check Metrics
+spawn ssh -o StrictHostKeyChecking=no solaro@102.217.214.105 "curl -s http://localhost:9104/metrics | grep http_requests_total"
+expect {
+    "password:" { send "$password\r" }
+    "http_requests_total" { puts "VERIFIED_METRICS" }
+    eof
+}
+
+# 3. Check Logs for recent errors
+spawn ssh -o StrictHostKeyChecking=no solaro@102.217.214.105 "docker logs project-catalyst-interactive-gateway-1 --tail 20"
+expect { "password:" { send "$password\r" } eof }

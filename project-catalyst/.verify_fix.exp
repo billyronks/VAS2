@@ -1,0 +1,14 @@
+#!/usr/bin/expect -f
+
+set timeout 20
+set password "Solaro"
+
+spawn ssh -o StrictHostKeyChecking=no solaro@102.217.214.105 "docker ps --filter name=kafka --format '{{.Status}}' && docker logs project-catalyst-interactive-gateway-1 --tail 50"
+
+expect {
+    "password:" {
+        send "$password\r"
+        exp_continue
+    }
+    eof
+}

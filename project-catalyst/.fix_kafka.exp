@@ -1,0 +1,24 @@
+#!/usr/bin/expect -f
+
+set timeout 300
+set password "Solaro"
+
+# Copy updated docker-compose
+spawn scp -o StrictHostKeyChecking=no docker-compose.yml solaro@102.217.214.105:~/project-catalyst/docker-compose.yml
+expect {
+    "password:" {
+        send "$password\r"
+        exp_continue
+    }
+    eof
+}
+
+# Restart Kafka and Gateway
+spawn ssh -o StrictHostKeyChecking=no solaro@102.217.214.105 "cd ~/project-catalyst && docker compose up -d kafka && sleep 10 && docker compose restart interactive-gateway"
+expect {
+    "password:" {
+        send "$password\r"
+        exp_continue
+    }
+    eof
+}

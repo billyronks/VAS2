@@ -1,0 +1,17 @@
+#!/usr/bin/expect -f
+
+set timeout -1
+set password "Solaro"
+
+send_user "\n--- Project Catalyst Live Traffic Monitor ---\n"
+send_user "Tailing logs for interactive-gateway...\n"
+
+spawn ssh -t -o StrictHostKeyChecking=no solaro@102.217.214.105 "docker logs -f project-catalyst-interactive-gateway-1"
+
+expect {
+    "password:" {
+        send "$password\r"
+        exp_continue
+    }
+    eof
+}

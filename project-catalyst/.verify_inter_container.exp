@@ -1,0 +1,36 @@
+#!/usr/bin/expect -f
+
+set timeout 20
+set password "Solaro"
+
+# 1. Get SDP Core IP
+spawn ssh -o StrictHostKeyChecking=no solaro@102.217.214.105 "docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' project-catalyst-sdp-core-1"
+expect {
+    "password:" {
+        send "$password\r"
+        exp_continue
+    }
+    -re "(\[0-9]+\.\[0-9]+\.\[0-9]+\.\[0-9]+)" {
+        set sdp_ip $expect_out(1,string)
+        puts "\nSDP_IP: $sdp_ip"
+        
+        # 2. Exec into dashboard-ui and curl SDP Core
+        spawn ssh -o StrictHostKeyChecking=no solaro@102.217.214.105 "docker exec project-catalyst-dashboard-ui-1 curl -v http://$sdp_ip:8080/api/v1/operators"
+        expect {
+            "password:" {
+                send "$password\r"
+                exp_continue
+            }
+            "HTTP/1.1 200 OK" {
+                puts "\nCONNECTIVITY_SUCCESS"
+                exit 0
+            }
+            "Connection refused" {
+                puts "\nCONNECTIVITY_REFUSED"
+                exit 1
+            }
+            eof
+        }
+    }
+    eof
+}

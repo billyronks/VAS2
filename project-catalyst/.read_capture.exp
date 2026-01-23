@@ -1,0 +1,14 @@
+#!/usr/bin/expect -f
+
+set timeout 20
+set password "Solaro"
+
+spawn ssh -o StrictHostKeyChecking=no solaro@102.217.214.105 "cat /tmp/ingress_traffic.txt"
+
+expect {
+    "password:" {
+        send "$password\r"
+        exp_continue
+    }
+    eof
+}

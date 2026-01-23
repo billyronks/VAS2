@@ -1,0 +1,23 @@
+#!/usr/bin/expect -f
+
+set timeout 120
+set password "Solaro"
+
+# Install tcpdump (try apt first, then yum/apk if needed)
+spawn ssh -o StrictHostKeyChecking=no solaro@102.217.214.105 "echo $password | sudo -S apt-get update && echo $password | sudo -S apt-get install -y tcpdump"
+
+expect {
+    "password:" {
+        send "$password\r"
+        exp_continue
+    }
+    "Reading package lists... Done" {
+        puts "\nINSTALLED_VIA_APT"
+        exit 0
+    }
+    timeout {
+        puts "\nTIMEOUT_INSTALLING"
+        exit 1
+    }
+    eof
+}

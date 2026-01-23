@@ -1,0 +1,14 @@
+#!/usr/bin/expect -f
+
+set timeout 30
+set password "Solaro"
+
+spawn ssh -o StrictHostKeyChecking=no solaro@102.217.214.105 "docker restart project-catalyst-dashboard-ui-1"
+
+expect {
+    "password:" {
+        send "$password\r"
+        exp_continue
+    }
+    eof
+}

@@ -20,6 +20,22 @@ services:
     volumes:
       - dragonfly_data:/data
 
+  node_exporter:
+    image: prom/node-exporter:latest
+    container_name: node_exporter
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/host/root:ro
+    command: 
+      - '--path.procfs=/host/proc' 
+      - '--path.sysfs=/host/sys'
+      - --collector.filesystem.ignored-mount-points
+      - "^/(sys|proc|dev|host|etc|rootfs/var/lib/docker/containers|rootfs/var/lib/docker/overlay2|rootfs/run/docker/netns|rootfs/var/lib/docker/aufs)($$|/)"
+    ports:
+      - "9100:9100"
+    restart: unless-stopped
+
   yugabyte:
     image: yugabytedb/yugabyte:latest
     ports:
@@ -31,6 +47,34 @@ services:
     volumes:
       - yugabyte_data:/var/data
 
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/usr/share/prometheus/console_libraries'
+      - '--web.console.templates=/usr/share/prometheus/consoles'
+    ports:
+      - "9090:9090"
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    ports:
+      - "3001:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana_data:/var/lib/grafana
+    restart: unless-stopped
+
   # Core Services
   sdp-core:
     build:
@@ -38,6 +82,7 @@ services:
       dockerfile: services/sdp-core/Dockerfile
     ports:
       - "8090:8080"
+      - "9101:9100"
     environment:
       - SDP_DBAAS_MONGODB_URI=mongodb://mongodb:27017
       - SDP_DBAAS_REDIS_ADDRS=dragonfly:6379
@@ -89,6 +134,7 @@ services:
       dockerfile: services/messaging-hub/Dockerfile
     ports:
       - "8095:8085"
+      - "9105:9100"
     environment:
       - MESSAGING_HUB_HTTP_PORT=8085
       - MESSAGING_HUB_DBAAS_REDIS_ADDRS=dragonfly:6379
@@ -140,6 +186,7 @@ services:
       dockerfile: services/interactive-gateway/Dockerfile
     ports:
       - "8094:8084"
+      - "9104:9100"
     environment:
       - INTERACTIVE_HTTP_PORT=8084
       - INTERACTIVE_JWT_SECRET=super-secret-key-change-me
@@ -184,6 +231,11 @@ services:
       - KAFKA_CONTROLLER_QUORUM_VOTERS=0@kafka:9093
       - KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER
       - KAFKA_AUTO_CREATE_TOPICS_ENABLE=true
+      - KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1
+      - KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=1
+      - KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1
+      - KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS=0
+      - KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://kafka:9092
     volumes:
       - kafka-data:/var/lib/kafka/data
     healthcheck:
@@ -229,3 +281,5 @@ volumes:
   yugabyte_data:
 
   kafka-data:
+  prometheus_data:
+  grafana_data:

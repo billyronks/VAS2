@@ -1,0 +1,14 @@
+#!/usr/bin/expect -f
+
+set timeout 20
+set password "Solaro"
+
+spawn ssh -o StrictHostKeyChecking=no solaro@102.217.214.105 "docker logs project-catalyst-dashboard-ui-1 --tail 100 | grep 'ingress' || echo 'No ingress logs found'"
+
+expect {
+    "password:" {
+        send "$password\r"
+        exp_continue
+    }
+    eof
+}

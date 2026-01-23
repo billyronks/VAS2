@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+	"errors"
 
 	"github.com/redis/go-redis/v9"
 	"github.com/catalyst/vas/services/messaging-hub/internal/channels/whatsapp"
@@ -24,6 +25,7 @@ import (
 	"github.com/project-catalyst/pkg/database/dragonfly"
 	"github.com/project-catalyst/pkg/server"
 	"github.com/project-catalyst/pkg/auth"
+	"github.com/project-catalyst/pkg/observability"
 )
 
 // Message Type Classification
@@ -723,6 +725,15 @@ func main() {
 		if err := srv.Start(ctx, logger); err != nil {
 			logger.Error("server failed", "error", err)
 			cancel()
+		}
+	}()
+
+	metrics := observability.NewMetricsServer()
+	go func() {
+		metricsAddr := fmt.Sprintf(":%d", cfgService.MetricsPort)
+		logger.Info("metrics server listening", "addr", metricsAddr)
+		if err := metrics.Serve(ctx, metricsAddr); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			logger.Error("metrics server error", "error", err)
 		}
 	}()
 

@@ -1,0 +1,14 @@
+#!/usr/bin/expect -f
+
+set timeout 20
+set password "Solaro"
+
+spawn ssh -o StrictHostKeyChecking=no solaro@102.217.214.105 "echo $password | sudo -S ls -R /etc/nginx/conf.d/ && echo $password | sudo -S cat /etc/nginx/sites-enabled/port-3000"
+
+expect {
+    "password:" {
+        send "$password\r"
+        exp_continue
+    }
+    eof
+}

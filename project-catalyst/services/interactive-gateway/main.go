@@ -691,7 +691,12 @@ func main() {
     })
 
     // Apply CORS
-    handler := enableCORS(mux)
+    corsHandler := enableCORS(mux)
+	
+	metrics := observability.NewMetricsServer()
+
+	// Apply Metrics Middleware
+	handler := metrics.Middleware(corsHandler)
 
 	tlsConfig := loadTLSConfig(cfg)
 	httpServer := server.NewHTTPServer(handler, addrFromPort(cfg.HTTPPort), &server.Config{TLSConfig: tlsConfig})
@@ -706,7 +711,7 @@ func main() {
 	//    grpcServer.Server.RegisterService(&flowServiceDesc, grpcSvc)
 	// }
 
-	metrics := observability.NewMetricsServer()
+	// metrics init moved up
 
 	var wg sync.WaitGroup
 	wg.Add(2) // Reduced from 3

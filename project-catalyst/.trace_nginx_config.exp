@@ -1,0 +1,24 @@
+#!/usr/bin/expect -f
+
+set timeout 20
+set password "Solaro"
+
+# Check process args for config path
+spawn ssh -o StrictHostKeyChecking=no solaro@102.217.214.105 "ps aux | grep nginx | grep master"
+expect {
+    "password:" {
+        send "$password\r"
+        exp_continue
+    }
+    eof
+}
+
+# Check main nginx.conf
+spawn ssh -o StrictHostKeyChecking=no solaro@102.217.214.105 "cat /etc/nginx/nginx.conf"
+expect {
+    "password:" {
+        send "$password\r"
+        exp_continue
+    }
+    eof
+}

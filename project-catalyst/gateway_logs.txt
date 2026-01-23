@@ -1,0 +1,3 @@
+spawn ssh -o StrictHostKeyChecking=no solaro@102.217.214.105 docker logs interactive-gateway --tail 100
+solaro@102.217.214.105's password: 
+Error response from daemon: No such container: interactive-gateway

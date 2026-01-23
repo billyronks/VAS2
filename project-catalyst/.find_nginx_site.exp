@@ -1,0 +1,23 @@
+#!/usr/bin/expect -f
+
+set timeout 20
+set password "Solaro"
+
+# Grep for domain and 443 in sites-enabled
+spawn ssh -o StrictHostKeyChecking=no solaro@102.217.214.105 "echo $password | sudo -S grep -r 'frontend.billyronks.net' /etc/nginx/sites-enabled/ || echo 'Domain not found in grep'"
+expect {
+    "password:" {
+        send "$password\r"
+        exp_continue
+    }
+    eof
+}
+
+spawn ssh -o StrictHostKeyChecking=no solaro@102.217.214.105 "echo $password | sudo -S grep -r '443' /etc/nginx/sites-enabled/"
+expect {
+    "password:" {
+        send "$password\r"
+        exp_continue
+    }
+    eof
+}
